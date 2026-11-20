@@ -1,175 +1,157 @@
 # Carla-Integration-Modules
 
-Autonomous driving research framework built on **CARLA 0.9.15** and **PyTorch**, implementing an end-to-end **Behavior Cloning (BC) -> Interactive Ensemble DAgger -> BC-Regularized Soft Actor-Critic (SAC)** pipeline, alongside experimental offline RL (`AWAC`, `IQL`) modules.
+Autonomous-driving research framework on **CARLA 0.9.15** and **PyTorch**. A driving policy is
+first learned from human demonstrations with **Behavior Cloning (BC)** and then fine-tuned with
+online **Soft Actor-Critic (SAC)** in dense traffic (30 NPC vehicles on a custom OpenDRIVE map).
+DAgger and offline RL (AWAC, IQL) were explored as secondary directions.
 
-For the full multi-phase development history, architecture analysis, per-run benchmark tables, and debugging forensics, see [docs/TECHNICAL_REPORT.md](docs/TECHNICAL_REPORT.md).
+- **How the project got here** — the development history, debugging case studies, results and
+  open problems — is in **[docs/TECHNICAL_REPORT.md](docs/TECHNICAL_REPORT.md)**.
+- **Per-run notes** are in [experiments/README.md](experiments/README.md) and
+  [experiments_archive/README.md](experiments_archive/README.md).
+
+> **Scope.** Observations are built from ground-truth simulator state (actor positions/velocities
+> and map queries), not from cameras. Results describe planning/control under ideal perception.
 
 ---
 
-## Prerequisites & Setup
+## How it works
 
-### Runtime & Dependencies
-
-- **Simulator**: CARLA `0.9.15` server running before launching environment, DAgger, training, or evaluation scripts.
-- **Default Scenario** ([config/general_config.py](config/general_config.py)): OpenDRIVE map `CarlaEnv/LoadOpenDrive2/map1.xodr`, `CARLA_VEHICLES=30`, `CARLA_WALKERS=0`, `CARLA_MAX_STEPS=2000`, `TARGET_SPEED_MS=6.0`.
-- **Python Packages** ([requirements.txt](requirements.txt)):
-
-```text
-carla==0.9.15
-gymnasium==1.0.0
-keyboard==0.13.5
-matplotlib==3.7.5
-numpy==1.24.4
-opencv_python==4.11.0.86
-scikit_learn==1.3.2
-torch==2.4.1+cu124
-tqdm==4.67.3
 ```
-
-Install Python dependencies into your virtual environment with `pip install -r requirements.txt`.
-
-### Cross-Platform & Storage Notes (Windows / Linux)
-
-- **Batch scripts**: [scripts/rebuild_buffer.bat](scripts/rebuild_buffer.bat) and [scripts/start_sac_forensics_run.bat](scripts/start_sac_forensics_run.bat) are convenience wrappers for Windows lab setups. On Linux, invoke the equivalent `python -m ...` module commands listed below directly.
-- **Experiment output directory**: At `HEAD` (`6bcc795`), [config/sac_config.py](config/sac_config.py) sets `SAVE_DIR = REPO_ROOT / 'experiments' / 'rl' / 'sac'` (replacing earlier hardcoded `E:\SAC_Experiments` paths on Windows).
-- **Gitignored large artifacts**: [.gitignore](.gitignore) excludes `*.pt`, `*.pth`, `*.ckpt`, `*.pkl`, `*.tfevents.*`, `imitation/data/`, `*.npz`, `videos/`, `*.mp4`, `checkpoints/`, and `extra_stats/`. Tracked experiment folders therefore preserve `config.json`, evaluation JSON summaries, and selected plots (`!experiments/**/*.png`, `!experiments_archive/**/*.png`), while large weights, replay buffers, and event files remain local.
-
----
-
-## Repository Architecture
+human demos ──► build_dataset ──► dataset_bc_continuous.npz ──► train_bc ──► BC policy
+                     │                                                         │ warm start
+                     └──► dataset_rl_buffer.npz (demos relabeled with reward) ─┴─► train_sac ──► SAC policy
+```
 
 | Path | Responsibility |
-| --- | --- |
-| [CarlaEnv/](CarlaEnv/) | `CarlaEnv` Gymnasium environment (`env.py`), OpenDRIVE loader (`LoadOpenDrive2/LoadOpenDriveMap.py`), vehicle PID/control (`VehicleControl/VehicleController.py`), actor spawners (`ObjectSpawn/`), and observation adaptors (`ObservationAdaptors/`). |
-| [utils/](utils/) | `CarlaObsWrapper` & `ObsHistory` (`obs_wrapper.py`) producing an `8`-dim scalar state and `5`-channel grid (`WINDOW_SIZE=1`, `USE_ONE_HOT_GRID=True`, `USE_SPATIAL_FEATURES=True`), unified reward function `compile_reward` (`reward_compiler.py`), `SACReplayBuffer` (`replay_buffer.py`), seeding (`seed_utils.py`), and experiment logging (`experiment_utils.py`, `copy_tensorboard_logs.py`). |
-| [networks/](networks/) | Shared `FeatureExtractor` (`CNN_CHANNELS=[16, 32, 64]`, `KERNEL_SIZES=[3, 3, 3]`, `LATENT_DIM=128`), continuous/discrete actor heads (`actor_heads.py`), and `QCriticHead` / `TwinQCriticHead` (`critic_heads.py`). |
-| [agents/](agents/) | Policy and RL agents: `ImitationPolicy` (`agents/bc/imitation_policy.py`), `SACAgent` / `SACActor` / `SACCritic` (`agents/sac/sac_agent.py`), and `AWACAgent` (`agents/awac/awac_agent.py`). |
-| [config/](config/) | Central configuration modules: `general_config.py`, `bc_config.py`, `sac_config.py`, `awac_config.py`, `offline_rl_config.py`. |
-| [imitation/](imitation/) | Demonstration recording, dataset inspection/compilation, BC training/evaluation, and interactive Ensemble DAgger (`train_interactive_dagger.py`, [imitation/DAGGER_LOOP.md](imitation/DAGGER_LOOP.md)). |
-| [rl/](rl/) | BC-regularized SAC preflight, training, evaluation (`rl/sac/`), and online reward inspection (`rl/reward_verifier.py`). |
-| [offline_rl/](offline_rl/) | Experimental AWAC and IQL training/evaluation scripts and synthetic demo generator. |
-| [scripts/](scripts/) | Plotting utility ([scripts/plot_run.py](scripts/plot_run.py)) and Windows workflow `.bat` launchers. |
-| [experiments/](experiments/) & [experiments_archive/](experiments_archive/) | Active and archived run configs, evaluation summaries, TensorBoard plots, and experiment notes ([experiments/README.md](experiments/README.md), [experiments_archive/README.md](experiments_archive/README.md)). |
-| [docs/](docs/) | Full historical and quantitative engineering report ([docs/TECHNICAL_REPORT.md](docs/TECHNICAL_REPORT.md)). |
-| [archive/](archive/) | Early prototype CARLA/SB3 wrappers, loopback adaptor, and legacy helper scripts (retained for historical reference only). |
+|---|---|
+| [CarlaEnv/](CarlaEnv/) | Gymnasium env (`env.py`): synchronous CARLA client, map loading, spawning, a 25×11 bird's-eye grid plus 8 scalars, action execution, collision/lane sensors and collision forensics |
+| [utils/](utils/) | Observation normalization (`obs_wrapper.py`), the single reward definition (`reward_compiler.py`), replay buffer, seeding, experiment naming |
+| [networks/](networks/) | Shared CNN+MLP feature extractor and actor/critic heads — shared by BC and SAC, which is what makes the BC→SAC weight transfer work |
+| [agents/](agents/) | `ImitationPolicy` (BC), `SACAgent`, `AWACAgent` |
+| [imitation/](imitation/) | Demo recording, dataset building, BC training/evaluation, interactive DAgger ([DAGGER_LOOP.md](imitation/DAGGER_LOOP.md)) |
+| [rl/](rl/) | SAC training, evaluation (with paired statistical tests), preflight checks, reward verifier |
+| [offline_rl/](offline_rl/) | Experimental AWAC/IQL |
+| [config/](config/) | All hyperparameters. `general_config.py` holds shared settings and every reward weight; the others add algorithm-specific values |
+| [scripts/](scripts/) | Windows run scripts and `plot_run.py` |
+| [experiments/](experiments/), [experiments_archive/](experiments_archive/) | Run configs, evaluation JSONs, plots and notes (weights are not committed) |
+| [archive/](archive/) | Legacy prototype code, kept for reference only |
 
 ---
 
-## Primary Workflows (`BC -> Optional DAgger -> SAC`)
+## Setup
 
-Run all Python commands from the repository root with CARLA `0.9.15` running when environment interaction is required.
+1. **CARLA 0.9.15** must be running on port 2000 before any script that touches the environment.
+   For training (headless):
+   ```bash
+   CarlaUE4.exe -RenderOffScreen -quality-level=Low -NoSound -carla-rpc-port=2000
+   ```
+   For DAgger or manual recording, run it **windowed** (drop `-RenderOffScreen`). Start only one
+   instance; a second one fails with "out of video memory". After force-killing a training run,
+   restart CARLA — a server left in synchronous mode hangs.
+2. **Python dependencies:** `pip install -r requirements.txt` (a CUDA build of PyTorch is required
+   for SAC training).
+3. **BC checkpoint.** Model weights are gitignored. SAC starts from
+   `experiments/bc/2026_05_03_21_45_02_bc_continuous_Mani/models/best_model.pt`
+   (`BC_CHECKPOINT_PATH` in `config/sac_config.py`, `offline_rl_config.py`, `awac_config.py`), which
+   must be copied in from a machine that has it — or train your own BC and point the three configs
+   at it.
 
-### 1. Demonstration Collection & Inspection
+**Windows lab notes**
 
-Record manual or autopilot demonstrations (`map1_30car` is configured in [config/bc_config.py](config/bc_config.py)) and verify demonstration contents before compilation:
+- **Administrator terminals.** DAgger and manual recording need them (the `keyboard` library
+  requires it).
+- **Remote Desktop and the GPU.** Over Remote Desktop, the session may not see the GPU: PyTorch
+  reports no CUDA device and CARLA fails with "out of video memory". Enable *Use hardware graphics
+  adapters for all Remote Desktop Services sessions* (gpedit:
+  `Computer Configuration → Administrative Templates → Windows Components → Remote Desktop Services
+  → Remote Desktop Session Host → Remote Session Environment`), run `gpupdate /force`, reboot, and
+  reconnect.
+- **Wi-Fi port problems.** If ports are unavailable because of the Wi-Fi adapter, see
+  `archive/loopback/run_loopback.py`.
+- **Never run `git clean -dxf` in a working copy.** It permanently deletes untracked weights,
+  datasets and run folders.
 
+---
+
+## Main workflow (run from the repository root)
+
+### 1. Record demonstrations
 ```bash
-python -m imitation.record_demos --mode manual --action-mode continuous --episodes 10
-python -m imitation.inspect_demo --mode manual --visualize
+python -m imitation.record_demos --mode manual --action-mode continuous
+python -m imitation.inspect_demo --visualize
 ```
 
-Key flags for [imitation/record_demos.py](imitation/record_demos.py): `--map`, `--walkers`, `--vehicles`, `--max-steps`, `--init-speed`, `--mode`, `--action-mode`, `--demo-dir`, `--record`, `--base-name`, `--episodes`.  
-Key flags for [imitation/inspect_demo.py](imitation/inspect_demo.py): `--mode`, `--visualize`, `--max-feature-samples`.
-
-### 2. Compile Datasets (BC & Dual-Source SAC Buffer)
-
-Compile continuous BC (`dataset_bc_continuous.npz`) and RL expert replay (`dataset_rl_buffer.npz`) archives:
-
+### 2. Build datasets
 ```bash
 python -m imitation.build_dataset --action-mode continuous
 ```
+This writes `imitation/data/processed/dataset_bc_continuous.npz` (with normalization statistics)
+and `dataset_rl_buffer.npz` (demos relabeled with the current reward).
 
-On Windows, [scripts/rebuild_buffer.bat](scripts/rebuild_buffer.bat) wraps dataset rebuilding.
+**Re-run this after any change to the reward weights** — otherwise SAC preloads demos scored with
+the old reward. On Windows: `scripts\rebuild_buffer.bat` (backs up the old files first). Do not pass
+`--out-path`; it is currently broken.
 
-> [!WARNING]
-> **Known bug (`--out-path`)**: Do not pass `--out-path` to `python -m imitation.build_dataset` ([imitation/build_dataset.py#L862](imitation/build_dataset.py#L862)); omit the flag so outputs write to the default paths configured in [config/bc_config.py](config/bc_config.py).  
-> Other supported flags: `--visualize`, `--action-mode`, `--extra-dirs`, `--upweight`.
-
-### 3. Behavior Cloning (BC)
-
-Train and evaluate the deterministic continuous BC policy (`BC_EPOCHS=30`, `BC_BATCH_SIZE=512`, `BC_LR=0.0003`, `ACTION_MODE='continuous'`, `SCALING_METHOD='z_score'`):
-
+### 3. Train and evaluate BC
 ```bash
 python -m imitation.train_bc --mode continuous
-python -m imitation.evaluate_imitation --episodes 20 --max-steps 2000
+python -m imitation.evaluate_imitation --model_path experiments/bc/<run>/models/best_model.pt
 ```
 
-- Key `train_bc` flags: `--mode`, `--epochs`, `--batch`, `--lr`, `--is_gaussian`, `--val_split`, `--patience`, `--device`.
-- Key `evaluate_imitation` flags: `--map`, `--episodes`, `--max-steps`, `--mode`, `--device`, `--exp_id`, `--model_path`, `--experiments_root`, `--watch`.
-- [config/sac_config.py](config/sac_config.py) initializes SAC actor weights (`LOAD_BC_WEIGHTS=True`) from `experiments/bc/2026_05_03_21_45_02_bc_continuous_Mani/models/best_model.pt` by default (ensure local `.pt` weights exist or point `--model_path` / config accordingly).
-
-> [!WARNING]
-> **Known bug (`--mode discrete`)**: Discrete BC training in [imitation/train_bc.py#L686-L693](imitation/train_bc.py#L686-L693) is currently broken. Use `--mode continuous`.
-
-### 4. Interactive Ensemble DAgger (Optional Corrective Data)
-
-Collect targeted human-in-the-loop recovery/corrective trajectories using a 5-model ensemble (`EnsembleDAgger`, configured via `ENSEMBLE_PATH` in [config/bc_config.py](config/bc_config.py)):
-
+### 4. (Optional) DAgger
 ```bash
 python -m imitation.train_interactive_dagger
+python -m imitation.build_dataset --extra-dirs imitation/data/interventions_raw --upweight 3
 ```
+Then retrain BC. The full loop is in [imitation/DAGGER_LOOP.md](imitation/DAGGER_LOOP.md).
 
-Flags: `--map`, `--device`, `--load-ensemble`. After collecting DAgger corrections, re-run Step 2 (`python -m imitation.build_dataset`) with `--extra-dirs` / `--upweight` as needed so the compiled expert replay buffer includes the corrective episodes. See [imitation/DAGGER_LOOP.md](imitation/DAGGER_LOOP.md) for the interactive loop protocol.
-
-### 5. BC-Regularized SAC Training & Evaluation
-
-Verify environment, config synchronization, and local buffer/checkpoint prerequisites before starting a multi-hour SAC run:
-
+### 5. Train SAC
 ```bash
-python -m rl.sac.preflight
+python -m rl.sac.preflight          # checks GPU, BC checkpoint + norm stats, buffer freshness, CARLA state
+python -m rl.sac.train_sac --vehicles 30 --seed 42
 ```
+On Windows, `scripts\start_sac_forensics_run.bat [SEED]` runs the preflight and then training.
 
-(`preflight.py` flags: `--wait-carla`, `--skip-buffer-check`, `--ignore-sync`, `--allow-cpu`.)
+- **Resume** with `--resume-dir <run dir>`.
+- **Branch** a new run from a saved state with `--branch-from <state.pkl>`.
+- **Preflight flags:** `--wait-carla N`, `--skip-buffer-check`, `--ignore-sync`, `--allow-cpu`.
 
-Launch SAC training (`CRITIC_WARMUP_STEPS=100000`, `MAX_TRAIN_STEPS=1000000`, `BC_PENALTY_INIT=30 -> BC_PENALTY_FLOOR=5.0`, `USE_Q_NORM=True`, `GAMMA=0.995`):
-
+### 6. Evaluate and compare
 ```bash
-python -m rl.sac.train_sac --seed 42
+python -m rl.sac.evaluate_sac --exp_id <run dir name> --episodes 30
+python -m rl.sac.evaluate_sac --model_path <A.pt> --compare_with <B.pt> --episodes 30   # paired Wilcoxon
 ```
+Each episode JSON records a collision-forensics verdict (`at_fault_static`, `at_fault_front`,
+`side_contact`, `npc_rear_end`, `unknown`). `--watch` renders the drive and `--record` saves video.
 
-On Windows, [scripts/start_sac_forensics_run.bat](scripts/start_sac_forensics_run.bat) runs preflight checks and starts SAC training with a seed argument (`scripts\start_sac_forensics_run.bat [SEED]`).  
-`train_sac` flags: `--map`, `--vehicles`, `--max-steps`, `--device`, `--seed`, `--resume`, `--resume-dir`, `--branch-from`.
-
-Evaluate a trained SAC policy (single-model benchmark or paired statistical comparison against another checkpoint):
-
+### 7. Diagnostics
 ```bash
-python -m rl.sac.evaluate_sac --episodes 30 --max-steps 2000 --exp_id <RUN_DIR_NAME>
-python -m rl.sac.evaluate_sac --episodes 30 --model_path <PATH_A> --compare_with <PATH_B>
+python -m rl.reward_verifier --total-steps 2000    # live magnitude of each reward term
+python scripts/plot_run.py [experiments/rl/sac/<run>]
 ```
-
-`evaluate_sac` flags: `--map`, `--episodes`, `--max-steps`, `--device`, `--exp_id`, `--model_path`, `--experiments_root`, `--seed`, `--record`, `--no-record`, `--no-spectator`, `--watch`, `--compare_with`.
-
-### 6. Reward Verification & Run Plotting
-
-- Inspect live step-by-step reward term magnitudes in CARLA:
-
-```bash
-python -m rl.reward_verifier --total-steps 2000
-```
-
-(`--map`, `--total-steps`, `--max-steps`, `--device`, `--exp_id`, `--model_path`, `--experiments_root`.)
-
-- Generate summary plots from TensorBoard event logs for a run directory:
-
-```bash
-python scripts/plot_run.py <run_dir>
-```
-
-(`plot_run.py [run_dir] [--out PATH]`.)
+TensorBoard logs are in each run's `tb/` folder.
 
 ---
 
-## Module Status Matrix
+## Status
 
-| Module / Component | Status | Notes |
-| --- | --- | --- |
-| Continuous BC ([imitation/train_bc.py](imitation/train_bc.py), [imitation/evaluate_imitation.py](imitation/evaluate_imitation.py)) | **Active** | Primary imitation baseline (`continuous` mode). |
-| Discrete BC ([imitation/train_bc.py#L686-L693](imitation/train_bc.py#L686-L693)) | **Broken** | `--mode discrete` fails due to a training-loop bug; do not use. |
-| Dataset Builder ([imitation/build_dataset.py](imitation/build_dataset.py)) | **Active (Caveat)** | `--out-path` has a bug at `L862`; omit `--out-path` to use `bc_config.py` defaults. |
-| Interactive Ensemble DAgger ([imitation/train_interactive_dagger.py](imitation/train_interactive_dagger.py)) | **Active** | 5-model ensemble human-in-the-loop intervention workflow. |
-| BC-Regularized SAC ([rl/sac/](rl/sac/)) | **Active** | Primary online RL pipeline with critic warmup, Q-norm BC anchor, and `preflight.py`. |
-| Reward Verifier ([rl/reward_verifier.py](rl/reward_verifier.py)) & Plotting ([scripts/plot_run.py](scripts/plot_run.py)) | **Active** | Diagnostic utilities for reward balancing and TensorBoard visualization. |
-| Traffic Sign Adaptor ([CarlaEnv/ObservationAdaptors/TrafficSigns.py](CarlaEnv/ObservationAdaptors/TrafficSigns.py)) | **Stub** | `get_nearby_signs` currently returns zeros. |
-| Offline RL — AWAC ([offline_rl/awac/train_awac.py](offline_rl/awac/train_awac.py)) | **Experimental / Superseded** | Four June 2026 runs degraded during fine-tuning; superseded by SAC. |
-| Offline RL — IQL ([offline_rl/iql/](offline_rl/iql/)) | **Experimental / Incomplete** | [config/offline_rl_config.py](config/offline_rl_config.py) notes `offline_noisy_data` is absent (`offline_rl/data` empty after lab sync); no trained models saved. |
-| Early Prototypes ([archive/](archive/)) | **Archived** | Early SB3 PPO/SAC wrappers, loopback adapter, and legacy watchdog scripts. |
+| Component | Status |
+|---|---|
+| Continuous BC, BC→SAC, evaluation with paired tests, preflight, forensics | Working |
+| Interactive DAgger | Working; one round was run and did not beat the base BC |
+| AWAC / IQL | Experimental — AWAC runs degraded; IQL has no saved models and its dataset was lost |
+| Discrete BC (`--mode discrete`) | Broken |
+| `build_dataset --out-path` | Broken — omit the flag |
+| Gaussian BC head (`IS_GAUSSIAN`) | Known bug; keep `False` |
+| Traffic-sign observation | Stub (zeros) |
+
+**Best committed result:** SAC `2026-07-07_02-54-05_Mehdi` — 13/30 episodes reached the 2000-step
+cap in 30-car traffic (return 1467 ± 930). The most recent run, Iteration 1
+(`2026-11-05_08-39-08_Mani`), reached 9/30, and off-road impacts remain the main failure mode. See
+the [report](docs/TECHNICAL_REPORT.md) §6.
+
+**Changing hyperparameters.** Configs are plain module-level constants in `config/`; command-line
+flags override them where available. Each run saves its full config to `config.json` in its
+experiment folder. After retraining BC, update `BC_CHECKPOINT_PATH` in `sac_config.py`,
+`offline_rl_config.py` and `awac_config.py`.

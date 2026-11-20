@@ -1,269 +1,562 @@
-# Technical & Historical Engineering Report: Carla-Integration-Modules
+# Carla-Integration-Modules — Technical and Development Report
 
-**Repository Head**: `6bcc795` (`2026-11-10`, `main`; remote branch `origin/lab-backup-1024` at `a99a2cb`)  
-**Git History Span**: `173` commits (`2024-12-12` `e7c1184` through `2026-11-10` `6bcc795`)  
-**Scope**: Comprehensive architecture audit, multi-phase evolution, quantitative experiment compendium, debugging forensics, and evidence-gap inventory. This report is strictly forensic and documentary; no runtime modifications or unverified extrapolations are included.
+This report documents what was built in this repository, what was tried, what went wrong, how the
+problems were investigated, and where the project stands. The [README](../README.md) explains how
+to use the code; this document explains how it got to its current form and why.
 
----
-
-## 1. Executive Summary
-
-`Carla-Integration-Modules` is a CARLA `0.9.15` autonomous driving research codebase that evolved across five distinct engineering phases from late 2024 prototype Stable-Baselines3 (SB3) Gym wrappers into a custom PyTorch **Behavior Cloning (BC) -> Interactive Ensemble DAgger -> BC-Regularized Soft Actor-Critic (SAC)** stack, with a parallel June 2026 exploration into offline RL (**AWAC** and **IQL**).
-
-Across the observed workspace (`HEAD = 6bcc795`), the primary deliverables and empirical outcomes are:
-
-- **Unified Environment & Representation Stack**: [`CarlaEnv`](../CarlaEnv/env.py) wraps OpenDRIVE `map1.xodr` (`30` vehicles, `0` walkers, `2000` max steps, `TARGET_SPEED_MS=6.0`) and feeds [`CarlaObsWrapper`](../utils/obs_wrapper.py) (`ObsHistory`), yielding an `8`-dimensional scalar vector and a `5`-channel spatial grid (`WINDOW_SIZE=1`), paired with a single shared [`compile_reward`](../utils/reward_compiler.py) function (`1.0x` scale factor).
-- **Imitation Learning Baseline**: Continuous deterministic BC on manual demonstrations (`map1_30car`) produced the canonical `2026_05_03_21_45_02_bc_continuous_Mani` checkpoint (`best val_loss=0.0029293` at epoch `29`), which achieved `2071.13±713.99` average return in `0`-car traffic (updated reward) but dropped to `-558.27±298.74` (`20/20` terminated, `len 667.45±511.23`, prior reward) in `30`-car traffic. A later continuous BC model (`2026_06_28_03_20_04_bc_continuous_Mehdi`, `val_loss=0.0025529`) scored `312.86±637.48` over `30` episodes in `30`-car traffic (`crash=7, stall=23`).
-- **Interactive Corrective Data (DAgger)**: A 5-model `EnsembleDAgger` workflow ([`imitation/train_interactive_dagger.py`](../imitation/train_interactive_dagger.py), [`imitation/DAGGER_LOOP.md`](../imitation/DAGGER_LOOP.md)) was introduced in late June / early July 2026 (`20260628_024006_Mehdi`, `20260701_094519_Mani`) to capture human recovery trajectories and populate dual-source RL replay buffers.
-- **Offline RL Dead End (`AWAC` / `IQL`)**: Four June 2026 `AWAC` runs exhibited rising Q-values (`45..68`) paired with policy degradation/collapse during fine-tuning (e.g., `06-12` fell from `765.81@20k` to `-8.52@130k`), while `IQL` left three `2026_06_28` `0`-car configs without saved weights and now lacks its noisy dataset (`config/offline_rl_config.py` notes `offline_rl/data` is empty after the lab sync).
-- **BC-Regularized SAC Progression**: Resolving critic cold-start, entropy explosion (`alpha -> 1.8596` on `06-29`), Huber critic loss, Q-normalized BC anchoring (`USE_Q_NORM=True`), scalar feature ordering (`91194ed`), and dense shaping led to two verified `30`-episode benchmarks in `30`-car traffic:
-  - `2026-07-07_02-54-05_Mehdi` (`500k` steps, old reward peak): highest offline `30`-episode checkpoint return at `1466.60±929.70` (`len 1279.33±740.61`, `13 trunc / 17 term`).
-  - `2026-11-05_08-39-08_Mani` (`1M` steps, Forensics Iter 1 shaping with lane invasion, centering, stalling, and proximity penalties): TensorBoard `eval/avg_return` reached `1868.29@650k` (`1685.14@1M`), while two post-hoc `30`-episode evaluations on `best_model.pt` scored `1185.79±854.47` (`len 1147.97±729.08`, `9 trunc / 21 term`) and `1210.10±858.12` (`len 1170.03±726.27`, `9 trunc / 21 term`), shifting failure modes away from rear-ending moving traffic toward stationary obstacles (`14/21` and `16/21` `at_fault_static` crashes).
+**Snapshot:** `main` at `fdc1cc7` (2026-11-14), 168 commits from 2024-12-12 onward, plus the remote
+branch `origin/lab-backup-1024` (`a99a2cb`), which preserves the lab machine's uncommitted state of
+24 Oct 2026.
 
 ---
 
-## 2. System Architecture
+## How to read this report
 
-The codebase separates environment simulation (`CarlaEnv/`), observation/reward compilation (`utils/`), shared neural backbones (`networks/`), policy/RL learners (`agents/`), workflow runners (`imitation/`, `rl/`, `offline_rl/`), and centralized parameters (`config/`).
+The evidence comes from five sources. They are not equally reliable, so the text marks which
+one supports each claim.
 
-### 2.1 High-Level Data & Training Flow
+| Source | What it contains | Reliability |
+|---|---|---|
+| **Git history** (commit diffs, not only messages) | Code and config changes, with dates and authors | High — but commit messages are often terse ("cleanup", "update") and some large commits bundle many unrelated changes |
+| **Config comments** (`config/*.py`, and the richer versions on `origin/lab-backup-1024`) | The team's own explanations of *why* a value changed, often citing the run that motivated it | High for intent; the runs they cite are sometimes not committed |
+| **Committed evaluation JSONs** (`experiments/**/eval/*/eval_summary.json`, `episode_*.json`, `comparison_summary.json`) | Post-hoc evaluation results | High — every number in the result tables below was re-read from these files |
+| **Mani's written experiment notes** (`experiments_archive/*/report.md`) | First-hand, run-by-run observations, including what the car looked like when driving | Medium-high; qualitative, written during the work |
+| **TensorBoard values quoted in the previous version of this report** | Training curves (Q-values, alpha, periodic eval) | Medium — `*.tfevents.*` files are gitignored, so these numbers could not be re-verified here; they are marked "(TB, unverified)" |
+
+Conventions: "30 cars" means 30 NPC vehicles under the CARLA Traffic Manager on the custom map
+`map1.xodr`; episodes are capped at 2000 steps (100 s at `dt = 0.05`). An episode that reaches the
+cap is "truncated" (survived); one that ends early is "terminated" (collision or fall-off).
+
+---
+
+## 1. Objective and direction
+
+The project trains a driving policy for dense traffic in CARLA 0.9.15. The central approach,
+consistent throughout the history, is:
+
+> **Behavior Cloning (BC) on human demonstrations → fine-tuning with online Soft Actor-Critic (SAC).**
+
+BC gives a policy that can already drive; SAC is meant to improve on it through interaction
+(overtaking, recovery, safety) instead of learning from scratch. Two secondary directions were
+explored and are documented as such:
+
+- **DAgger** — collecting human corrections at states where the BC policy is uncertain, to
+  strengthen the BC foundation before SAC.
+- **Offline RL (AWAC, IQL)** — learning from the demonstration dataset without (or before)
+  online interaction. These runs did not produce a policy that beat the BC→SAC path.
+
+A note on scope that matters for any publication: the policy's observations are built from
+**ground-truth simulator state** (`world.get_actors()` and map queries in
+`CarlaEnv/ObservationAdaptors/`), not from camera images. The environment attaches no cameras. The
+results therefore characterize planning/control under ideal perception; the RGB→BEV perception
+stack is developed separately by another team (see §9).
+
+---
+
+## 2. Architecture
 
 ```mermaid
 flowchart TD
-    CARLA["CARLA 0.9.15 Server (map1.xodr, 30 vehicles)"] --> ENV["CarlaEnv (CarlaEnv/env.py)"]
-    ENV --> SP["ObjectSpawn (Ego, Vehicles, Pedestrians)"]
-    ENV --> AD["ObservationAdaptors (ObjectSpeeds, LaneAngle, TrafficSigns stub)"]
-    ENV --> CTRL["VehicleController (VehicleControl/)"]
+    CARLA["CARLA 0.9.15 server<br/>map1.xodr, 30 NPC vehicles, sync mode dt=0.05"] --> ENV["CarlaEnv (CarlaEnv/env.py)"]
+    ENV --> AD["ObservationAdaptors<br/>25x11 BEV grid + lane angle + distance scalars"]
+    ENV --> VC["VehicleController<br/>action execution, collision/lane sensors, forensics"]
+    ENV --> WRAP["CarlaObsWrapper (utils/obs_wrapper.py)<br/>z-score normalization"]
+    VC --> REW["compile_reward (utils/reward_compiler.py)"]
 
-    ENV --> OBS["CarlaObsWrapper + ObsHistory (utils/obs_wrapper.py)"]
-    ENV --> REW["compile_reward (utils/reward_compiler.py)"]
+    DEMO["record_demos (manual/autopilot)"] --> BUILD["build_dataset"]
+    BUILD --> BCDS["dataset_bc_continuous.npz + norm stats"]
+    BUILD --> RLDS["dataset_rl_buffer.npz<br/>(demos relabeled with compile_reward)"]
+    REW -. relabels .-> RLDS
 
-    OBS --> DEMO["record_demos + build_dataset (imitation/)"]
-    DEMO --> BCBUF["dataset_bc_continuous.npz"]
-    DEMO --> RLBUF["dataset_rl_buffer.npz (SACReplayBuffer)"]
-
-    OBS --> FE["FeatureExtractor (CNN 16-32-64 + Scalar MLP -> 128-d)"]
-    FE --> BC["ImitationPolicy / BC Continuous (train_bc.py)"]
-    BCBUF --> BC
-    BC --> DAGGER["EnsembleDAgger (5-model interactive recovery)"]
-    DAGGER --> DEMO
-
-    FE --> SAC["SACAgent (SACActor + Twin SACCritic, train_sac.py)"]
-    BC --> SAC
-    RLBUF --> SAC
-    REW --> SAC
-
-    FE --> OFFLINE["AWACAgent / IQLAgent (Experimental / Superseded)"]
-    RLBUF --> OFFLINE
+    BCDS --> BC["train_bc -> ImitationPolicy"]
+    BC --> SAC["train_sac -> SACAgent<br/>actor warm-started from BC"]
+    RLDS --> SAC
+    BC -. frozen copy = BC anchor .-> SAC
+    BC --> DAG["train_interactive_dagger<br/>5-model ensemble, human takeover"]
+    DAG --> BUILD
+    RLDS --> OFF["AWAC / IQL (experimental)"]
 ```
 
-### 2.2 Observation Space, Feature Extraction & Action Interface
+### 2.1 Environment and observations
 
-Constants verified in [`config/general_config.py`](../config/general_config.py) at `HEAD = 6bcc795`:
+`CarlaEnv` is a Gymnasium environment around a synchronous CARLA client. Each step produces:
 
-- **Scalar Observation (`SCALAR_DIM = 8`)**: Computed as `4 + 4 * int(USE_SPATIAL_FEATURES)` (`USE_SPATIAL_FEATURES=True`), handled by a `2`-layer MLP (`SCALAR_N_MLP_LAYERS=2`, `SCALAR_MLP_HIDDEN_SIZE=32`).
-- **Grid Observation (`GRID_CHANNELS = 5`)**: Computed as `(3 + 2 * int(USE_ONE_HOT_GRID)) * WINDOW_SIZE` (`USE_ONE_HOT_GRID=True`, `WINDOW_SIZE=1`), processed by a `3`-layer CNN (`CNN_CHANNELS=[16, 32, 64]`, `KERNEL_SIZES=[3, 3, 3]`).
-- **Fusion & Heads** ([`networks/feature_extractor.py`](../networks/feature_extractor.py), [`networks/actor_heads.py`](../networks/actor_heads.py), [`networks/critic_heads.py`](../networks/critic_heads.py)):
-  - `FeatureExtractor` fuses visual and scalar encodings into `LATENT_DIM=128` (`IS_DECOUPLED=False`).
-  - Downstream heads (`HEAD_N_MLP_LAYERS=2`, `HEAD_MLP_HIDDEN_SIZE=64`) include `DiscreteActorHead`, `BCContinuousHead`, `BCGaussianContinuousHead`, `QCriticHead`, and `TwinQCriticHead` (`LOG_STD_INIT_BIAS=-2.0`).
-- **Action Space (`ACTION_DIM = 3`)**: Continuous bounds `ACTION_LOW=[0.0, 0.0, -1.0]` and `ACTION_HIGH=[1.0, 1.0, 1.0]` corresponding to `[throttle, brake, steer]`, executed through [`VehicleController`](../CarlaEnv/VehicleControl/VehicleController.py).
-- **Incomplete Sensor Adaptor**: [`CarlaEnv/ObservationAdaptors/TrafficSigns.py`](../CarlaEnv/ObservationAdaptors/TrafficSigns.py) exposes `get_nearby_signs`, which currently returns zeros as a stub.
+- **A bird's-eye grid**, 25×11 cells, heading-aligned around the ego vehicle, with a presence
+  channel and the x/y speeds of occupying objects. Since April 2026 presence is **one-hot
+  encoded** into separate wall/car/ego channels (`USE_ONE_HOT_GRID`), giving 5 grid channels.
+- **Eight scalars:** lane angle, lane-relative position, ego speed (x, y), and distances to the
+  nearest object front / left / right / back (the "spatial features" added in April 2026).
 
-### 2.3 Unified Reward Function (`compile_reward`)
+Only two sensors are attached: collision and lane invasion. That is why training can run with
+CARLA's `no_rendering_mode`.
 
-Every step reward flows through [`utils/reward_compiler.py`](../utils/reward_compiler.py) parameterized by [`config/general_config.py`](../config/general_config.py) (`TARGET_SPEED_MS=6.0`, `REWARD_SCALE_FACTOR=1.0`):
+### 2.2 Shared networks and the BC→SAC handoff
 
-| Category | Parameter (`config/general_config.py`) | `HEAD` Value | Role |
-| --- | --- | --- | --- |
-| Dense Progress & Posture | `WEIGHT_PROGRESS` | `1.0` | Forward lane-aligned velocity progress toward `TARGET_SPEED_MS=6.0` |
-| Dense Progress & Posture | `WEIGHT_CENTERING` / `LANE_ALPHA` | `0.4` / `0.5` | Lane-center alignment reward/shaping |
-| Dense Progress & Posture | `WEIGHT_HEADING` | `0.2` | Heading alignment with lane direction |
-| Control Smoothness | `PENALTY_STEER_DELTA` | `0.4` | Penalizes abrupt steering changes |
-| Control Smoothness | `PENALTY_THROTTLE_DELTA` | `0.15` | Penalizes abrupt throttle changes |
-| Control Smoothness | `PENALTY_PEDAL_OVERLAP` | `-0.5` | Penalizes simultaneous throttle + brake actuation |
-| Safety & Stall Avoidance | `PENALTY_TERMINAL_CRASH` | `-10.0` | Terminal collision penalty |
-| Safety & Stall Avoidance | `PENALTY_LANE_INVASION` | `-0.5` | Penalizes lane departure / invasion |
-| Safety & Stall Avoidance | `PENALTY_ROLLING_BACKWARD` | `-0.5` | Penalizes negative longitudinal motion |
-| Safety & Stall Avoidance | `STALL_SPEED_THRESHOLD` / `PENALTY_STALLING` | `1.0` / `-0.6` | Penalizes stationary/crawling behavior below `1.0` |
-| Safety & Stall Avoidance | `PENALTY_PROXIMITY` / `PROXIMITY_DIST_M` / `PROXIMITY_LAT_HALFWIDTH_M` | `-0.8` / `12.0` / `2.0` | Obstacle proximity shaping in front corridor |
+`networks/` provides a `FeatureExtractor` (CNN with channels `[16, 32, 64]` over the grid plus a
+2-layer MLP over the scalars, fused to a 128-d latent) and the actor/critic heads. BC, SAC and AWAC
+all use it, which is what lets the SAC actor be initialized directly from BC weights
+(`load_actor_from_bc`, commit `1d92710`).
 
----
+Normalization statistics are computed once by `build_dataset` and stored in the BC experiment's
+`config.json`. Every downstream consumer loads them from there, so **a policy is only valid with
+the statistics of the BC checkpoint it descends from**.
 
-## 3. Chronological Evolution & Git History (Phases 1–5)
+### 2.3 SAC formulation as it stands
 
-Across `173` commits (`2024-12-12` `e7c1184` through `2026-11-10` `6bcc795`, plus remote `origin/lab-backup-1024` at `a99a2cb`), engineering progressed through five major phases:
+The actor loss is the SAC objective normalized by the batch Q magnitude, plus a decaying-but-floored
+penalty towards a frozen copy of the BC policy:
 
-```mermaid
-flowchart LR
-    P1["Phase 1: Prototypes 2024-12 to 2025-10 (e7c1184)"] --> P2["Phase 2: Restructure & BC 2026-02 to 2026-05-03 (73668ea, 0dae433)"]
-    P2 --> P3["Phase 3: SAC Warm-Start & Offline RL 2026-05-02 to 2026-06-24 (1d92710, 586a859, c8ada43)"]
-    P3 --> P4["Phase 4: DAgger & SAC Stabilization 2026-06-27 to 2026-07-17 (167f504, 3803ca1, 91194ed)"]
-    P4 --> P5["Phase 5: Forensics Shaping & Cleanup 2026-10-14 to 2026-11-10 (808c329, 199a6d0, 6bcc795)"]
+```
+L_actor = (alpha*log pi(a|s) - min Q(s,a)) / max(mean|Q|, 1)  +  beta_t * || mu_theta(s) - mu_BC(s) ||^2
+beta_t  = max(BC_PENALTY_FLOOR, BC_PENALTY_INIT * (1 - t / BC_PENALTY_STEPS))    # 30 -> 5 over 500k
 ```
 
-| Phase | Timeframe | Key Commits | Milestones & Architectural Shifts |
-| --- | --- | --- | --- |
-| **Phase 1: Prototypes** | `2024-12` – `2025-10` | `e7c1184` | Initial CARLA Gym environment prototypes, Stable-Baselines3 PPO/SAC training wrappers, Windows PowerShell watchdog helpers, and loopback adaptor code (subsequently moved to [`archive/`](../archive/)). |
-| **Phase 2: Restructure & BC Pipeline** | `2026-02` – `2026-05-03` | `73668ea`, `0dae433`, `c121626`, `47e450c` | Modular repository layout (`CarlaEnv/`, `networks/`, `agents/`, `imitation/`, `config/`), discrete & continuous BC dataset builder and trainers, radar/spatial normalization improvements (`0dae433`), a brief `rl2` PPO+BC UT-CAR branch (`c121626`, later removed in `47e450c`), and the canonical May 3 continuous BC baseline (`2026_05_03_21_45_02_bc_continuous_Mani`). |
-| **Phase 3: BC -> SAC & Offline RL** | `2026-05-02` – `2026-06-24` | `1d92710`, `88f61f9`, `47e450c`, `73f39c4`, `248d558`, `586a859`, `f06d0fb`, `318ec27`, `c8ada43`, `1581c09` | Integrated BC-to-SAC actor initialization (`1d92710`), fixed throttle/env action processing bugs (`88f61f9`, `47e450c`), added critic warmup and checkpoint resume fixes (`73f39c4`, `248d558`), unified rewards in [`utils/reward_compiler.py`](../utils/reward_compiler.py) (`586a859`), switched critic regression to Huber loss with dual-source replay (`f06d0fb`), enabled run branching (`318ec27`), and explored `AWAC`/`IQL` offline RL (`c8ada43`, `1581c09`). |
-| **Phase 4: DAgger & SAC Stabilization** | `2026-06-27` – `2026-07-17` | `167f504`, `42ec8e0`, `9bfbe48`, `3803ca1`, `f3e1dfe`, `91194ed`, `8036c3b` | Added 5-model `EnsembleDAgger` interactive training (`167f504`, `42ec8e0`), statistical evaluation tooling with paired comparisons (`9bfbe48`), fixed entropy explosion, BC anchor decay, dropout, and checker edge cases (`3803ca1`, `f3e1dfe`), fixed scalar observation ordering mismatch and switched to peaked progress reward (`91194ed`, `8036c3b`). |
-| **Phase 5: Forensics Shaping & Refactor** | `2026-10-14` – `2026-11-10` | `efad4e0`, `808c329`, `21252a6`, `a99a2cb` (`origin/lab-backup-1024`), `199a6d0`, `f0f8a4d`, `6bcc795` | Repository cleanup (`efad4e0`), DAgger merge resolution and Forensics Iter 1 dense shaping (`PENALTY_LANE_INVASION`, `WEIGHT_CENTERING`, `PENALTY_STALLING`, `PENALTY_PROXIMITY`) plus `preflight.py` and `.bat` automation (`808c329`, `21252a6`), live reward auditing via `reward_verifier.py` (`199a6d0`), the Nov 5 `1M`-step SAC run (`2026-11-05_08-39-08_Mani`), path/config refactor (`f0f8a4d`), and scripts reorganization (`6bcc795`). |
+Stabilizers, each added in response to a specific failure (§4): 100k critic-only warm-up steps,
+actor/alpha updated once per 10 critic updates, Huber critic loss, entropy temperature capped at
+`ALPHA_MAX`, policy log-std bounded to `[-2.5, -1.0]`, expert demonstrations preloaded in the
+replay buffer.
+
+### 2.4 Reward
+
+`utils/reward_compiler.py::compile_reward` is the single reward definition. It runs on live env
+info during SAC (`mode="info"`) and on recorded observations when relabeling demonstrations
+(`mode="obs"`). Terms at HEAD (`config/general_config.py`):
+
+| Term | Value | Notes |
+|---|---|---|
+| Progress | `1.0 * clip(1 - abs(v_fwd - 6)/6, 0, 1)` | **Peaked** at 6 m/s since `91194ed`; previously saturating |
+| Lane centering | `0.4 * exp(-0.5 d)` | was 0.3 before Iteration 1 |
+| Heading alignment | `0.2 * cos(heading error)` | |
+| Steering / throttle change | `-0.4 abs(dsteer)`, `-0.15 abs(dthrottle)` | anti-weave smoothing |
+| Pedal overlap, reversing, stalling (<1 m/s) | `-0.5`, `-0.5`, `-0.6` | stalling was -0.5 before Iteration 1 |
+| Lane invasion (per marking crossed) | `-0.5` | was 0.0 before Iteration 1 |
+| Headway to lead vehicle (<12 m) | up to `-0.8`, linear ramp | present in most runs since 07-07, but 0.0 in the 07-17 run |
+| Collision (terminal) | `-10` | |
+
+### 2.5 Evaluation and diagnostics
+
+- `rl/sac/evaluate_sac.py` evaluates a checkpoint over a deterministic set of episode seeds; with
+  `--compare_with` it runs a paired Wilcoxon test against a second checkpoint (`9bfbe48`).
+- **Collision forensics** (`808c329`, `CarlaEnv/VehicleControl/VehicleController.py`): every
+  terminal collision is classified as `at_fault_static` (non-vehicle: wall, pole, off-road object),
+  `at_fault_front`, `side_contact`, `npc_rear_end` or `unknown`, and the verdict is written into the
+  episode JSON. This is what made failure modes countable instead of anecdotal.
+- `rl/reward_verifier.py` (`199a6d0`) prints each reward term's live magnitude while a policy
+  drives.
+- `rl/sac/preflight.py` and `scripts/start_sac_forensics_run.bat` (`808c329`, `21252a6`) refuse to
+  start a long run when the GPU is not visible, the BC checkpoint or norm stats are missing, the
+  replay buffer is older than the reward config, or the CARLA server is already in synchronous mode
+  (wedged by a killed run, or in use).
 
 ---
 
-## 4. Comprehensive Quantitative Experiment Compendium
+## 3. Development timeline
 
-> [!NOTE]
-> **Interpreting training curves vs. post-hoc evaluations**: TensorBoard scalars (`eval/avg_return`, `eval/avg_length`, `critic/q1_mean`, `train/alpha`) reflect periodic in-training snapshots (typically smaller rollout counts), whereas offline evaluation summaries report multi-episode `evaluate_sac.py` / `evaluate_imitation.py` runs (commonly `n=30`) on fixed checkpoints such as `best_model.pt`. Traffic density (`0` vs `30` vs `60` cars) and active reward version also differ across eras and are noted per row.
-
-### 4.1 Behavior Cloning (`experiments_archive/bc/` & `experiments/bc/`)
-
-#### Archived BC Series (`experiments_archive/bc/`)
-
-- **Scope**: `20` archived BC runs spanning `2026-04-21` through `2026-04-28` (documented alongside partial summaries in [`experiments_archive/bc/report.md`](../experiments_archive/bc/report.md) and [`experiments_archive/bc/report_of_archive.md`](../experiments_archive/bc/report_of_archive.md)).
-- **Peak Archived Benchmark (`04-27_12-54-48`)**: Reached `3783.49` return with `1681.25` episode length at `0` cars, dropping to `754.26` under `50`-car traffic (earlier reward scale).
-
-#### Active BC Runs (`experiments/bc/`)
-
-| Run ID | Training Outcome | Eval Timestamp / Traffic | `n` | Avg Return (± std) | Avg Length (± std) | Termination / Breakdown |
-| --- | --- | --- | --- | --- | --- | --- |
-| `2026_05_03_21_45_02_bc_continuous_Mani` | `30` epochs; best `val_loss=0.0029293` @ ep `29` (`0.0029635` @ ep `30`) | `05-03_21-50-41` (`0` cars, old reward) | `20` | `-888.21 ± 280.86` | `1566.0 ± 634.0` | `11 trunc / 9 term` |
-| `2026_05_03_21_45_02_bc_continuous_Mani` | Canonical SAC warm-start checkpoint in `sac_config.py` | `05-03_22-00-26` (`30` cars, old reward) | `20` | `-558.27 ± 298.74` | `667.45 ± 511.23` | `0 trunc / 20 term` |
-| `2026_05_03_21_45_02_bc_continuous_Mani` | Re-evaluated under updated reward (`eval/2026-06-24_18-21-34` holds empty `tb/` only, `n=0`) | `06-28_15-26-53` (`0` cars, updated reward) | `20` | `2071.13 ± 713.99` | `1629.45 ± 476.76` | `11 trunc / 9 term` |
-| `2026_06_28_03_20_04_bc_continuous_Mehdi` | Best `val_loss=0.0025529` @ ep `29` (no `models/` committed) | `06-28_15-12-42` (`0` cars) | `20` | `496.03 ± 640.73` | `966.8 ± 735.2` | `5 trunc / 15 term` |
-| `2026_06_28_03_20_04_bc_continuous_Mehdi` | — | `07-04_17-13-49` (`30` cars) | `30` | `312.86 ± 637.48` | `300.23 ± 494.23` (median `56.0`) | Avg dist `71.98 m`, avg speed `1.268 m/s`, `crash=7, stall=23` |
-
-### 4.2 Interactive Ensemble DAgger (`experiments/dagger/`)
-
-Two DAgger ensemble directories exist in [`experiments/dagger/`](../experiments/dagger/):
-
-| Run ID | Ensemble Size | Scalar Normalization Stats (`ego_x`) | Tracked Artifacts |
-| --- | --- | --- | --- |
-| `20260628_024006_Mehdi` | `ensemble_size = 5` | `ego_x_mean = 8.917`, `std = 3.361` | Metadata only (no `.pt` weights committed) |
-| `20260701_094519_Mani` | `ensemble_size = 5` | `ego_x_mean = 6.123`, `std = 2.459` | `ensemble_meta.json` + local `5` ensemble `.pt` & `models/` (configured as `ENSEMBLE_PATH` in `bc_config.py`) |
-
-### 4.3 Archived SAC & Offline RL (`experiments_archive/`)
-
-#### Key Archived SAC Failure Modes (`experiments_archive/rl/sac/`, `48` run directories `2026-05-07` to `2026-06-28`)
-
-| Archived SAC Run | Failure Mechanism | Observed Metrics / Scalars |
-| --- | --- | --- |
-| `2026-05-07_21-22-18_Mani` | Early policy degradation during online RL | TB `eval/avg_return`: `759.8 -> 85.1`; `209k` checkpoint eval: `27.90` |
-| `2026-05-12_16-50-02_Mani` | Late entropy explosion & Q divergence | Peaked at `best = 655.07` (`len 1021.4`), then collapsed to `30.2 @ 370k`; `alpha -> 0.286`, `q1 -> -73.45` |
-| `2026-05-22_11-14-10_Mani` | **Stall Equilibrium** (surviving by refusing to drive) | TB `eval/avg_length` hit `2000 @ 100k`; `160k` eval: `-240.36`, `len 1845.6` (`9 trunc / 1 term`), `q1 = -69.97` |
-| `2026-05-30_18-23-26_Mani` | Unregularized RL (`beta = 0`) + heavy `-200` crash penalty | `137.25 @ 100k` (`10/10` terminated early) |
-| `2026-06-28_19-12-01_Mehdi` | Domain shift (`0`-car training evaluated in `30`-car traffic) | `30`-car eval: `626.78`, `len 597.9` (`10/10` terminated) |
-
-#### Experimental Offline RL: AWAC (`experiments_archive/offline_rl/awac/`)
-
-Across all four June 2026 runs, Q estimates rose (`45..68`) while closed-loop driving performance degraded:
-
-| AWAC Run ID | TB `eval/avg_return` Trajectory | Observed Outcome |
-| --- | --- | --- |
-| `2026-06-11_21-36-28_awac_Mani` | `436.16 @ 10k -> 133.24 @ 100k` | Degraded from `436.16 @ 10k` to `133.24 @ 100k` |
-| `2026-06-12_14-43-54_awac_Mani` | `765.81 @ 20k -> -8.52 @ 130k` | Collapsed from `765.81 @ 20k` to `-8.52 @ 130k` |
-| `2026-06-19_13-30-36_awac_Mani` | `667.31 @ 20k -> 329.72 @ 70k` | Degraded despite Q increase |
-| `2026-06-19_16-46-53_awac_Mani` | `512.35 @ 10k -> -77.26 @ 60k` | Collapsed from `512.35 @ 10k` to `-77.26 @ 60k` |
-
-#### Experimental Offline RL: IQL (`experiments_archive/offline_rl/iql/`)
-
-- `3` configs recorded on `2026_06_28` (`2026_06_28_17_48_45_iql_Mehdi`, `2026_06_28_17_49_02_iql_Mehdi`, `2026_06_28_19_16_31_iql_Mehdi`), all targeting `0` cars; no TensorBoard logs or model checkpoints were saved, and `experiments/offline_rl/iql/` is empty.
-
-### 4.4 Active SAC Progression (`experiments/rl/sac/`, `30`-Car Default Traffic)
-
-| Run ID & Owner | Key Config / Regime Changes | TensorBoard Scalars (`eval/`, `critic/q1_mean`, `train/alpha`, `log_std_mean`) | Offline Evaluation Results (`30` cars unless noted) |
-| --- | --- | --- | --- |
-| `2026-06-29_13-58-24_Mani` | `ACTOR_LR=5e-7`, `BC_PENALTY_INIT=200`, `INIT_ALPHA=0.1`, `TARGET_ENTROPY_SCALE=0.3`, `USE_Q_NORM=False` | `eval/avg_return`: `1405.2@10k -> 2201.6@220k -> 470.3@400k` (`len 1854.2@220k -> 670.8@400k`); `alpha`: `0.1 -> 1.8596`; `q1`: `-0.0122 -> -844.55`; `log_std`: `-3.0 -> -2.8507` | `best_model.pt` (`n=10`, `30` cars): `1655.45±726.80`, `len 1468.3` (`5 trunc / 5 term`). `60` cars (`n=10`): `759.68±611.82`, `len 728.7` (`10 term`). `ckpt 400028` (`30` cars): `550.10±609.71`, `len 777.3` (`1 trunc / 9 term`) |
-| `2026-07-05_02-54-05_Mehdi` | `AUTO_ENTROPY=False`, `INIT_ALPHA=0.01`, `USE_Q_NORM=True`, `BC_PENALTY_INIT=30`, `BC_PENALTY_FLOOR=5.0`, `ACTOR_LR=3e-5`, `MAX_TRAIN_STEPS=300k` | `q1_mean`: `max 111.43@292k`, `last 107.90`; `eval/avg_return`: `715.7 -> 1883.8@70k -> 1365.8@300k` (`len 1720@40k -> 1125.6@300k`); `log_std`: `-2.0 -> -1.0209` | `300k` (`n=30`): `1153.57±845.31`, `len 1021.8` (`6 trunc / 24 term`). `best_model.pt` (`n=30`): `1026.66±857.40`, `len 946.83` (`5 trunc / 25 term`). Paired Wilcoxon (`07-05_20-35-27`) vs `06-29 best`: `1098.69` vs `1313.63` (`len 975.7` vs `1154.87`), `p=0.0364` (ret), `p=0.0736` (len) |
-| `2026-07-07_02-54-05_Mehdi` | `AUTO_ENTROPY=True`, `TARGET_ENTROPY_SCALE=1.7`, `ALPHA_MAX=0.3`, `PENALTY_PROXIMITY=-0.8` (`500k` steps) | `q1_mean`: `85.13` (`max 98.05@301k`); `alpha`: `0.01 -> 0.045`; `log_std`: `-2.0 -> -1.4853`; `eval/avg_return`: `max 1976.24@425k`, `last 1547.07@500k` (`len max 1703.2@425k`, `last 1374.7`) | Eval `07-08_21-14-25` (`n=30`): **`1466.60 ± 929.70`**, **`len 1279.33 ± 740.61`**, **`13 trunc / 17 term`**. Paired Wilcoxon vs `07-05 300k` (`1369.86`, `len 1206.5`): `p=0.2129` (ret), `p=0.2180` (len) |
-| `2026-07-15_02-54-05_Mehdi` | `GAMMA=0.995`, `1M` steps (pre-`91194ed` scalar-order fix) | `q1_mean`: `132.07` (`max 158.49@429k`); `alpha`: `0.01 -> 0.0509` (`max 0.0669@528.5k`); `log_std`: `-2.0 -> -1.4219`; `eval/avg_return`: `max 1815.54@400k`, `last 1380.12@1M` (`len max 1643.2@375k`, `last 1299.8`) | Eval `07-15_18-24-54` (`n=30`, `1M` ckpt): `1361.02 ± 906.77`, `len 1250.30 ± 744.08`, `12 trunc / 18 term`. Paired Wilcoxon vs `07-05 300k` (`1172.69`, `len 1038.33`): `p=0.2206` (ret), **`p=0.0240` (len)** |
-| `2026-07-17_12-07-03_Mani` | Post-`91194ed` peaked progress reward + scalar-order fix, `ALPHA_MAX=0.1`, `PENALTY_PROXIMITY=0.0` (`500k` steps) | `q1_mean`: `127.78` (`max 153.49@348k`); `alpha`: `0.01 -> 0.065`; `log_std`: `-1.4996`; `eval/avg_return`: `max 920.47@375k`, `last 640.89@500k` (`len max 1459.9@350k`, `last 1039.0`) | Incomplete evals: `21-46-36` (`n=13`): `555.68`, `len 1074.23` (`4 trunc / 9 term`: `5 at_fault_static`, `4 at_fault_front`); `21-53-40` (`n=7`): `369.42`, `len 869.43` (`1 trunc / 6 term`: `4 at_fault_static`, `2 at_fault_front`) |
-| `2026-11-05_08-39-08_Mani` | `1M` Forensics Iter 1 (`PENALTY_PROXIMITY=-0.8`, `PENALTY_LANE_INVASION=-0.5`, `WEIGHT_CENTERING=0.4`, `PENALTY_STALLING=-0.6`) | `q1_mean`: `157.13` (`max 189.87@352k`); `alpha`: `0.01 -> 0.0599` (`max 0.0961@623.6k`); `log_std`: `-1.3919`; `eval/avg_return`: `max 1868.29@650k`, `last 1685.14@1M` (`len max 1675.1@250k`, `last 1575.9@1M`) | `best_model.pt` (`n=30`, `2026-11-06_12-04-50`): `1185.79 ± 854.47`, `len 1147.97 ± 729.08` (`9 trunc / 21 term`: `14 at_fault_static, 5 at_fault_front, 2 side_contact`). `best_model.pt` (`n=30`, `2026-11-06_15-12-57`): `1210.10 ± 858.12`, `len 1170.03 ± 726.27` (`9 trunc / 21 term`: `16 at_fault_static, 3 at_fault_front, 1 side_contact, 1 unknown`) |
+| Phase | Dates | Main contributors | What happened |
+|---|---|---|---|
+| 0. Prototype | Dec 2024 – Mar 2025 | Arian, Mohammadreza, Sohrab | Environment modules (map loader, spawners, observation matrices, rewards), a Gym wrapper, Stable-Baselines3 PPO/SAC experiments, a keyboard manual controller. Mostly dormant from Mar 2025 to Feb 2026. |
+| 1. Imitation foundation | Feb – Apr 2026 | Mani, Mehdi | Correct terminated/truncated handling, demo recording, dataset builder, repo restructure (`73668ea`), continuous BC, ~22 documented BC experiments. |
+| 2. BC→SAC, first attempts | May 2026 | Mani, Mehdi | SAC implemented and warm-started from BC. Repeated "actor collapse" the moment the actor started learning. ~17 documented SAC experiments. |
+| 3. Reward unification and offline RL | mid-May – Jun 2026 | Mani, Mehdi | IQL/AWAC, reward relabeling, Huber critic loss, replay mixing, run branching. AWAC runs degraded. |
+| 4. Stabilization | late Jun – mid-Jul 2026 | Arian, Mani, Mehdi | DAgger infrastructure; seeding; a cluster of critical bug fixes (`3803ca1`, `91194ed`); the first runs that trained stably in 30-car traffic. |
+| 5. Forensics, iteration and cleanup | Oct – Nov 2026 | Mehdi, Mani | Repo cleanup, collision forensics, Iteration 1 reward change, run tooling, lab-machine sync problems, the Nov 5 1M-step run, refactor and documentation. |
 
 ---
 
-## 5. Engineering Challenges & Root-Cause Forensics
+## 4. The development story
 
-### 5.1 Challenge 1: Reward Hacking, Stall Equilibria, and Action Interface Bugs
+### Phase 0 — prototype (Dec 2024 – Mar 2025)
 
-1. **Throttle & Environment Action Mapping Bugs (`88f61f9`, `47e450c`)**: Early SAC failures stemmed partly from discrepancies in throttle/environment action processing before continuous `[throttle, brake, steer]` handling and pedal overlap penalties were stabilized.
-2. **Stall Equilibrium (`05-22_11-14`)**: When survival/time rewards or mild speed penalties outweighed crash risk under `-10` to `-200` terminal penalties, the policy discovered that halting indefinitely maxed out episode length (`eval/avg_length = 2000 @ 100k`, eval `len 1845.6` with `9 trunc / 1 term`) while accumulating steady negative returns (`-240.36`, `q1 = -69.97`). A similar failure pattern appeared in late `06-28` BC `30`-car evals (`stall = 23` of `30` failures).
-3. **Dense Reward Re-balancing (`586a859`, `91194ed`, `8036c3b`, `808c329`, `199a6d0`)**: Unifying reward computation into [`utils/reward_compiler.py`](../utils/reward_compiler.py), converting velocity progress to a peaked reward around `TARGET_SPEED_MS=6.0`, introducing `PENALTY_STALLING=-0.6` below `STALL_SPEED_THRESHOLD=1.0`, and verifying live step-term magnitudes via [`rl/reward_verifier.py`](../rl/reward_verifier.py) (`199a6d0`) eliminated pure stationary policies while balancing progress against safety.
+The first commits (`e7c1184` onward) build the environment modules that still exist under
+`CarlaEnv/`: OpenDRIVE map loading (maps are drawn in SUMO netedit and converted with
+`netconvert`), vehicle/pedestrian spawners, the speed and presence observation matrices, the lane
+angle, and a configurable reward. A Gym wrapper and SB3 PPO/SAC scripts followed in Jan 2025, then
+synchronous world ticking (`3bdbec8`), a loopback network adapter workaround for the lab's Wi-Fi
+issue, and a keyboard manual controller (Mohammadreza, Feb 2025). The SB3 code now lives in
+`archive/`. There is no recorded evidence of a working driving policy from this phase.
 
-### 5.2 Challenge 2: Actor & Critic Instability During Online SAC Fine-Tuning
+### Phase 1 — building the imitation foundation (Feb – Apr 2026)
 
-1. **Critic Cold-Start Destroying BC Actor (`73f39c4`, `248d558`)**: Initializing the actor from BC while updating the policy against randomly initialized twin critics immediately degraded driving before value estimates converged. Introducing `CRITIC_WARMUP_STEPS` (`100000` steps at `HEAD`) and dual-source replay preloading (`PRELOAD_EXPERT_DATA=True`, `f06d0fb`) stabilized early actor gradients.
-2. **Entropy (`alpha`) & Q-Value Divergence (`05-12`, `06-29`, `3803ca1`, `f3e1dfe`)**: Without bounded `alpha` (`ALPHA_MAX`), fixed vs adaptive entropy scaling (`TARGET_ENTROPY_SCALE`), or critic outlier protection (`USE_HUBER_LOSS=True`), `alpha` ran away (`0.1 -> 1.8596` on `06-29`), driving `critic/q1_mean` down to `-844.55` and collapsing eval return from `2201.6@220k` to `470.3@400k`.
-3. **Unnormalized Q vs BC Regularization Scaling**: Without Q normalization (`USE_Q_NORM=False` in `06-29`), BC anchoring (`BC_PENALTY_INIT=200`) could not maintain a consistent ratio against fluctuating Q magnitudes. Enabling `USE_Q_NORM=True` with bounded decay (`BC_PENALTY_INIT=30 -> BC_PENALTY_FLOOR=5.0` over `BC_PENALTY_STEPS=500000`) and capped `ALPHA_MAX` (`0.3` on `07-07`, `0.1` at `HEAD`) prevented runaway Q collapse (`q1_mean` stayed positive `+85..+190` in `07-07`, `07-15`, `07-17`, and `11-05`).
-4. **Scalar Feature Ordering Bug (`91194ed`)**: Runs prior to `91194ed` (including `07-15`) suffered from a scalar observation ordering mismatch between training/replay compilation and evaluation/policy paths before being corrected ahead of `07-17`.
+Work restarted in Feb 2026. Early fixes that shaped everything after:
 
-### 5.3 Challenge 3: Sim-to-Traffic Shift & Collision Bottleneck Shift (`07-17` -> `11-05`)
+- separating **terminated** (crash) from **truncated** (timeout) episodes (`bd42cc6`), which every
+  later evaluation depends on;
+- recording integrated into the manual controller, a dataset builder (`ef10d54`), and a full repo
+  restructure into today's layout (`73668ea`);
+- idle-frame removal, continuous control (`14afa27`, `285ecce`), feature scaling and data
+  normalization from dataset statistics (`f954b4b`, `0e7adfc`).
 
-- **Zero-Car vs Traffic Collapse**: Models evaluated in `0`-car environments routinely over-estimated readiness (e.g., `2026_05_03` BC scored `2071.13` in `0` cars updated reward vs `-558.27` (`20/20` terminated) in `30` cars old reward; archived SAC `06-28_19-12` trained in `0` cars terminated `10/10` times in `30` cars; `06-29` SAC dropped from `1655.45` at `30` cars to `759.68` at `60` cars with `10/10` terminations).
-- **Front Moving Collisions vs Static Obstacles**: Forensics Iter 1 (`808c329`, `2026-11-05_08-39-08_Mani`) added `PENALTY_PROXIMITY=-0.8`, `PENALTY_LANE_INVASION=-0.5`, `WEIGHT_CENTERING=0.4`, and `PENALTY_STALLING=-0.6`. Comparing per-episode verdicts:
-  - `07-17` incomplete evals (`n=13`, `n=7`) terminated `15/20` times total, split between `at_fault_static` (`9/15` terminations) and `at_fault_front` (`6/15` terminations).
-  - `11-05` complete `n=30` evals (`2026-11-06_12-04-50` and `15-12-57`) each had `9 trunc / 21 term`, with `at_fault_front` reduced to `5/21` and `3/21`, while **`at_fault_static` became the dominant failure mode (`14/21` and `16/21`)** alongside `side_contact` (`2/21` and `1/21`).
+Mani's BC notes (`experiments_archive/bc/report.md`) document 22 experiments. The findings that
+carried forward:
 
-### 5.4 Challenge 4: Offline RL Instability & Missing Dataset State
+1. **One-hot presence grid** was the first big win — the first run with it "did surprisingly
+   well" (avg length ~528 in an empty map).
+2. **Z-score normalization** made driving markedly more stable (to ~1k length), and generalized
+   better than min-max when moving to traffic data.
+3. **Traffic is a different problem.** Every model that did well without cars dropped sharply
+   with 30 cars (typically 300–800 length), often with a left-turn bias traced to how the human
+   demonstrations overtook (always on the left, accelerating).
+4. **More data was not automatically better**: adding a 60k-frame batch first hurt, then helped
+   once the four spatial-distance scalars were added (`0dae433`). The "baseline" BC came from that
+   combination (exp. 17).
+5. **A Gaussian BC head performed badly** in every variant ("lazy", slow steering into walls); it
+   has a training bug that was never fixed, so `IS_GAUSSIAN = False` remains a hard rule.
+6. Bigger networks and dataset mirroring did not help.
 
-- **AWAC Policy Degradation**: Although [`agents/awac/awac_agent.py`](../agents/awac/awac_agent.py) (`AWAC_LAMBDA=0.01`, `AWAC_NUM_SAMPLES=4`, `OFFLINE_PRETRAIN_STEPS=100000`) drove Q estimates upward (`45..68`), all four June runs decayed sharply once evaluated closed-loop (`06-11`, `06-12`, `06-19_13-30`, `06-19_16-46`).
-- **IQL Data Loss**: [`config/offline_rl_config.py`](../config/offline_rl_config.py) explicitly documents that `offline_noisy_data` was lost (`offline_rl/data is empty after the lab sync`), leaving [`offline_rl/iql/`](../offline_rl/iql/) unable to execute out of the box without re-collecting noisy offline trajectories.
+A short-lived custom PPO+BC branch (`c121626`, "UT-CAR actor-critic") was added and later removed
+(`47e450c`); there is no evaluation record of it.
 
-### 5.5 Challenge 5: Experiment Reproducibility, Gitignored Binaries, & Path Drift
+The BC checkpoint used by every later SAC run, `experiments/bc/2026_05_03_21_45_02_bc_continuous_Mani`,
+comes from the end of this phase. Its committed evaluations show the traffic gap plainly: 20/20
+episodes terminated, mean length 667, in 30-car traffic (`eval/2026-05-03_22-00-26`).
 
-- Early Windows runs saved outputs to hardcoded `E:\SAC_Experiments`, decoupled from repository-tracked summaries. At `HEAD` (`6bcc795`, refactored in `f0f8a4d`), `SAVE_DIR` in [`config/sac_config.py`](../config/sac_config.py) is unified to `REPO_ROOT / 'experiments' / 'rl' / 'sac'`.
-- Because [`.gitignore`](../.gitignore) excludes `*.pt`, `*.tfevents.*`, `*.npz`, `checkpoints/`, and `imitation/data/`, reproducing exact checkpoints across lab machines depends on local storage synchronization and pre-run checks (`rl/sac/preflight.py` added in `808c329`).
+### Phase 2 — BC→SAC, and the actor-collapse problem (May 2026)
+
+SAC was implemented on the shared networks (`b064008`, `9c78733`) and the BC weights loaded into
+the actor (`1d92710`, including key translation between the two module layouts). Two plumbing bugs
+followed immediately: the car not throttling under SAC (`88f61f9`), and action post-processing
+being split between agent and environment (`47e450c` moved it all into the env).
+
+Then came the problem that defined the next two months. Mani's SAC notes
+(`experiments_archive/rl/sac/report.md`) describe the same pattern across 14 experiments: as long
+as only the critic trained, driving stayed at BC level; **the moment the actor began updating,
+return and episode length collapsed**, and the car either sat still or steered randomly. The team
+varied almost every knob — critic warm-up on/off and 30k–100k steps (`73f39c4`, `248d558`), alpha
+frozen or zeroed, actor learning rate down to 5e-7, actor updates every 10–20 critic updates, frozen
+log-std, Q-normalization, BC penalties with beta from 10 to 1000, collision penalties from -10 to
+-500. Some changes softened the collapse; none removed it. The clearest partial result was that
+roughly 100k critic-only steps were needed before critic gradients stopped exploding.
+
+Experiment 15 (`2026-05-22_11-14-10`) shows a second failure mode: the **stall equilibrium**. With
+heavy crash penalties the policy learned that not moving keeps the episode alive (periodic eval
+length hit 2000 at 100k, TB, unverified) while the return stayed negative.
+
+### Phase 3 — reward unification, buffer mixing, and offline RL (mid-May – Jun 2026)
+
+- **Offline RL.** IQL and AWAC were added (`c8ada43`) and AWAC improved later (`1581c09`). Mani's
+  AWAC notes describe all four June runs as collapsing or "dying slowly"; the previous report's TB
+  figures (e.g. 765.8 → -8.5 return on 06-12) agree. IQL produced no saved models, and its noisy
+  dataset was later lost in a lab sync (`config/offline_rl_config.py`). Offline RL is therefore an
+  explored-but-unsuccessful direction, not a working pipeline.
+- **One reward definition.** `utils/reward_compiler.py` became the single reward, usable both
+  online and for relabeling recorded demos (`48ca40c`, `586a859`).
+- **Huber critic loss and replay mixing** (`f06d0fb`): 50% expert / 50% online samples. Mani's
+  last May experiment combined mixing with no BC penalty and saw "the same problem as always".
+- **Run branching** (`318ec27`) allowed forking a new experiment from a saved state.
+
+Commit `48ca40c` (29 May) also introduced the BC penalty's frozen anchor network. As §5.2 shows,
+this anchor was broken until 9 July.
+
+### Phase 4 — stabilization (late Jun – mid-Jul 2026)
+
+This is where SAC started to work, and the reasons are well documented in commit diffs and config
+comments.
+
+**"Stage 1c" and DAgger (27–29 Jun).** Arian's `86ea478` reworked SAC configs, env rewards and
+spawn logic, and committed the maps into the repo. Mani's `167f504` added the interactive DAgger
+infrastructure, tuned by Arian (`42ec8e0`) and documented in `imitation/DAGGER_LOOP.md`. Two DAgger
+ensembles exist. The config comments record the outcome: a BC trained only on round-1 keyboard
+interventions reached an average length of 256 in traffic, and the base BC remained stronger than
+the DAgger-round-1 BC (1629 vs 966). DAgger was not pursued further after that.
+
+**Seeding (5 Jul).** `7a77aa1`, `6445145` and `b839bdd` made spawns reproducible. That is what made
+paired evaluations meaningful.
+
+**The `3803ca1` / `f3e1dfe` fix cluster (9 Jul).** Several independent bugs were found and fixed
+together. They are described in §5: the BC anchor bug (§5.2), the alpha ratchet (§5.3), the
+Town10HD map fallback (§5.4), dropout inside the TD target, and an unbounded log-std. Alongside
+them came Q-normalization on by default, `BC_PENALTY_INIT` 200 → 30, a permanent
+`BC_PENALTY_FLOOR = 5` against late-training exploitation, `EVAL_EPISODES` 5 → 10, a lower
+`REPLAY_BUFFER_SIZE`, and saving the replay buffer in every checkpoint after the "2026-07-04
+incident" (resuming from a checkpoint without a buffer caused catastrophic forgetting).
+
+The runs before and after these fixes:
+
+| Run | Regime | 30-episode eval (30 cars) |
+|---|---|---|
+| `2026-06-29_13-58-24_Mani` | pre-fix: `USE_Q_NORM=False`, beta 200, alpha uncapped, log-std in `[-5, 2]` | best model, n=10: 1655 ± 727, 5/10 survived. At 400k: 550, 1/10 survived. Alpha 0.1 → 1.86, Q1 mean → -845 (TB, unverified) |
+| `2026-07-05_02-54-05_Mehdi` | Q-norm, beta 30→5, fixed alpha 0.01, 300k | 300k: 1154 ± 845, 6/30 survived. Paired vs 06-29 best: worse on return (p = 0.036) |
+| `2026-07-07_02-54-05_Mehdi` | + auto-entropy with `ALPHA_MAX=0.3`, log-std in `[-2.5, -1]`, headway penalty -0.8, 500k | **1467 ± 930, 13/30 survived** — best committed result. Paired vs 07-05: not significant (p = 0.21) |
+
+**The scalar-permutation bug and the rest of `91194ed` (16 Jul).** §5.1 describes the most
+important single bug in the project's history. The same commit also:
+
+- **reverted frame stacking** (`WINDOW_SIZE` 3 → 1). With the permutation fixed, a 3-frame BC still
+  reached only ~248 mean length versus 667 for the 1-frame baseline in traffic. The comment
+  attributes this to the 16-filter first convolution being overloaded by 3× input channels, and
+  says to revisit only with a wider CNN. Causal confusion is a possible alternative explanation,
+  but no experiment separates the two;
+- made the progress reward **peaked** at 6 m/s instead of saturating, because visual evaluation
+  showed reckless full-throttle driving (overspeeding was free);
+- raised `GAMMA` 0.99 → 0.995 (≈10 s effective horizon) and lowered `ALPHA_MAX` 0.3 → 0.1;
+- extended `MAX_TRAIN_STEPS`, citing "the 2026-07-10 run (14/30 survivals, best yet)". **That run is
+  not committed anywhere**; it is the most likely origin of the "14/30" figure that has been
+  quoted for the project.
+
+| Run | Regime | Eval |
+|---|---|---|
+| `2026-07-15_02-54-05_Mehdi` | γ = 0.995, extended to 1M steps (config snapshot shows α_max 0.3 at start) | 1M checkpoint, n = 30: 1361 ± 907, **12/30 survived**, mean length 1250. Paired vs 07-05 300k: longer episodes (p = 0.024), return not significant |
+| `2026-07-17_12-07-03_Mani` | post-`91194ed`, `ALPHA_MAX=0.1`, **headway penalty 0.0** | two incomplete evals (n = 13 and n = 7); forensics 9 static / 6 front-impact out of 15 failures |
+
+Whether the 07-15 run already had the permutation fix is uncertain. The fix was committed on 07-16;
+the run started 07-15 and may have used locally edited code.
+
+### Phase 5 — forensics, Iteration 1, and cleanup (Oct – Nov 2026)
+
+**Cleanup and run tooling (14 Oct).** `efad4e0` archived stale scripts and untracked runtime files.
+`808c329` did four things:
+
+- resolved 31 unresolved merge-conflict hunks that `f3e1dfe` had committed into
+  `train_interactive_dagger.py` (the DAgger script could not run);
+- added the forensics classifier output to evaluation;
+- introduced **Iteration 1**, the first reward change motivated by forensics counts;
+- added the preflight checker and the Windows run scripts.
+
+**Iteration 1 — the reasoning.** Forensics on the 1M-step model attributed most failures to
+off-road/static impacts, not traffic. The lane-invasion weight was 0, so the reward never charged
+for crossing a line. Iteration 1 set:
+
+- `PENALTY_LANE_INVASION` 0 → -0.5. It is charged once per marking crossed, so a legal overtake
+  costs about one step's reward;
+- `WEIGHT_CENTERING` 0.3 → 0.4;
+- `PENALTY_STALLING` -0.5 → -0.6, so a stopped, centered car still nets exactly 0 per step instead
+  of becoming profitable.
+
+A check run while preparing the change found that the demonstration replay buffer used for SAC
+preloading (built 29 June) **predated the peaked-progress reward**: about 0.32 per step of the
+demos' reward came from the old saturating formula. This is why the run scripts now refuse to start
+on a buffer older than the reward config.
+
+**Lab-machine incidents (24 Oct).** Syncing the lab PC to the new `main` exposed several problems:
+
+- The lab copy had months of uncommitted local edits. They were preserved on
+  `origin/lab-backup-1024`; on inspection every parameter value already matched `main`.
+- A `git clean -dxf` run on the lab machine permanently deleted untracked files: several BC/IQL
+  model folders, SAC run folders, the processed datasets and a Python venv. The canonical BC
+  checkpoint survived.
+- Over Remote Desktop, PyTorch reported no CUDA device and CARLA failed with "out of video memory".
+  Both are symptoms of the RDP session not exposing the physical GPU.
+
+**Iteration 1 run and refactor (5–14 Nov).** Mani ran Iteration 1 for 1M steps on GPU
+(`2026-11-05_08-39-08_Mani`), added `rl/reward_verifier.py`, refactored paths, tagged every
+experiment with its creator (`_Mani` / `_Mehdi`), consolidated archived runs into
+`experiments_archive/`, and moved the scripts into `scripts/`. Results are in §6.
 
 ---
 
-## 6. Current Codebase State & Known Deficits (`HEAD = 6bcc795`)
+## 5. Debugging case studies
 
-### 6.1 Active Configuration Snapshot (`config/*.py`)
+These are the problems that most changed the project's trajectory. Each was invisible to training
+metrics and only showed up in closed-loop driving or in a careful reading of the code.
 
-- **BC ([`config/bc_config.py`](../config/bc_config.py))**: `DEMO_LIST=[MANUAL_DIR / 'map1_30car']`, `ACTION_MODE='continuous'`, `IS_GAUSSIAN=False`, `DROP_TERMINATED=True`, `DROP_LAST_N_BEFORE_TERMINATION=100`, `SCALING_METHOD='z_score'`, `BC_EPOCHS=30`, `BC_BATCH_SIZE=512`, `BC_LR=0.0003`, `BC_VAL_SPLIT=0.1`, `BC_PATIENCE=10`, `EVAL_NUM_EPISODES=20`, `ENSEMBLE_PATH=REPO_ROOT / 'experiments' / 'dagger' / '20260701_094519_Mani'`.
-- **SAC ([`config/sac_config.py`](../config/sac_config.py))**: `GAMMA=0.995`, `TAU=0.005`, `AUTO_ENTROPY=True`, `INIT_ALPHA=0.01`, `TARGET_ENTROPY_SCALE=1.7`, `ALPHA_MAX=0.1`, `USE_HUBER_LOSS=True`, `ACTOR_LR=3e-5`, `CRITIC_LR=1e-4`, `ALPHA_LR=5e-5`, `WEIGHT_DECAY=1e-6`, `BC_PENALTY_INIT=30`, `BC_PENALTY_STEPS=500000`, `BC_PENALTY_FLOOR=5.0`, `REPLAY_BUFFER_SIZE=300000`, `BATCH_SIZE=512`, `MAX_TRAIN_STEPS=1000000`, `CRITIC_WARMUP_STEPS=100000`, `CRITIC_UPDATE_EVERY=1`, `ACTOR_UPDATE_EVERY=10`, `ALPHA_UPDATE_EVERY=10`, `TARGET_UPDATE_INTERVAL=2`, `LOG_STD_MIN=-2.5`, `LOG_STD_MAX=-1.0`, `EVAL_INTERVAL=25000`, `EVAL_EPISODES=10`, `CHECKPOINT_INTERVAL=5000`, `KEEP_CHECKPOINTS=2`, `SAVE_BUFFER_EVERY=1`, `USE_Q_NORM=True`, `LOAD_BC_WEIGHTS=True`, `BC_CHECKPOINT_PATH=REPO_ROOT / 'experiments' / 'bc' / '2026_05_03_21_45_02_bc_continuous_Mani' / 'models' / 'best_model.pt'`, `PRELOAD_EXPERT_DATA=True`, `COMPILED_DATASET_PATH=REPO_ROOT / 'imitation' / 'data' / 'processed' / 'dataset_rl_buffer.npz'`, `RECORD_SAC_EVAL_VID=True`.
-- **AWAC ([`config/awac_config.py`](../config/awac_config.py))**: `GAMMA=0.99`, `AWAC_LAMBDA=0.01`, `AWAC_NUM_SAMPLES=4`, `ACTOR_LR=3e-5`, `CRITIC_LR=3e-4`, `OFFLINE_PRETRAIN_STEPS=100000`, `MAX_TRAIN_STEPS=500000`, `CRITIC_WARMUP_STEPS=20000`, `LOG_STD_MIN=-5.0`, `LOG_STD_MAX=-2.5`, `SAVE_DIR=REPO_ROOT / 'experiments' / 'offline_rl' / 'awac'`.
-- **Offline RL ([`config/offline_rl_config.py`](../config/offline_rl_config.py))**: `SAVE_DIR=REPO_ROOT / 'imitation' / 'data' / 'demos' / 'map1_30car'`, `AWAC_LAMBDA=2.0`, `EXP_ADV_MAX=20`, `OFFLINE_TRAIN_STEPS=70000`, `BATCH_SIZE=128`, `IQL_TAU=0.7`, `IQL_BETA=3.0`.
+### 5.1 The silent scalar permutation (`91194ed`)
 
-### 6.2 Known Deficits & Non-Functional Entry Points
+**Symptom.** BC trained to a low validation error but drove much worse in closed loop than its
+offline metrics suggested.
 
-| Component | Exact Location | Observed Issue |
-| --- | --- | --- |
-| Discrete BC Training | [`imitation/train_bc.py#L686-L693`](../imitation/train_bc.py#L686-L693) | `--mode discrete` path is broken at `L686–L693`. |
-| Dataset Custom Output Flag | [`imitation/build_dataset.py#L862`](../imitation/build_dataset.py#L862) | `--out-path` flag has a bug at `L862`; callers must omit it to use `bc_config.py` defaults. |
-| Traffic Sign Observation | [`CarlaEnv/ObservationAdaptors/TrafficSigns.py`](../CarlaEnv/ObservationAdaptors/TrafficSigns.py) | `get_nearby_signs` is an unimplemented stub returning zeros. |
-| SAC Evaluator File Header | [`rl/sac/evaluate_sac.py`](../rl/sac/evaluate_sac.py) | Internal header comment reads `# File: rl/sac/eval_sac.py` (cosmetic mismatch with filename). |
-| IQL Dataset Availability | [`config/offline_rl_config.py`](../config/offline_rl_config.py) | Original `offline_noisy_data` is absent (`offline_rl/data` empty after lab sync). |
+**Cause.** The dataset builder stored the distance scalars as
+`[dist_front, dist_left, dist_right, dist_back]`, but the observation wrapper used for driving fed
+them as `[dist_front, dist_back, dist_left, dist_right]`. Three of the eight scalars were permuted
+between training and inference, so the policy read "car on the left" as "car behind".
+
+**Fix.** Reordered the wrapper to match `BCDataset.add_scalar`, with a comment that the order must
+match.
+
+**Lesson (from the commit comment).** "Training metrics can never catch this class of bug; only
+closed-loop driving degrades." Any policy trained or evaluated before the fix was affected to some
+degree.
+
+### 5.2 The BC anchor that anchored to noise (`48ca40c` → `3803ca1`)
+
+**Symptom.** BC-penalty experiments (beta 10 to 1000) did not prevent the actor collapse.
+
+**Cause.** The frozen "BC anchor" network was created in `SACAgent.__init__` as a deep copy of the
+actor **before** the BC weights were loaded into the actor. The BC penalty therefore pulled the
+actor toward a randomly initialized network. On resume, the anchor was not restored either.
+
+**Fix.** `3803ca1` refreshes the anchor from the loaded BC actor and restores it first when resuming.
+
+**Impact.** The bug was live from 29 May to 9 July. That covers the late-May SAC experiments, the
+June runs and the 06-29 run. It is the most plausible explanation of why the BC regularizer seemed
+useless in that period. It is not proven to be the *only* cause of the earlier May collapses, which
+predate the anchor.
+
+### 5.3 The alpha ratchet (`3803ca1`)
+
+**Symptom.** In the 400k 06-29 run, the entropy temperature grew from 0.1 to about 1.86 and Q-values
+collapsed (TB, unverified); evaluation return fell from its peak to 550.
+
+**Cause** (as analyzed in the config comments):
+
+- The BC checkpoint has no log-std head, so the SAC actor started at `LOG_STD_INIT_BIAS = -3`
+  (σ ≈ 0.05). That entropy sat far below the target, and with log-std allowed down to -5 it could
+  never reach it.
+- The alpha gradient therefore always had the same sign, and Adam integrated it into exponential
+  growth.
+- The large alpha then contaminated the TD target through `-alpha*log pi'`.
+
+**Fix.** Start σ at 0.14 (`LOG_STD_INIT_BIAS = -2`), bound log-std to `[-2.5, -1.0]` so a target
+of -5.1 is reachable, add a hard clamp `ALPHA_MAX`, and halve the alpha learning rate.
+
+### 5.4 Training on the wrong map (`3803ca1`)
+
+**Symptom.** None visible during training.
+
+**Cause.** `CARLA_MAP_PATH` was an absolute path from one developer's machine
+(`C:\carla\...\map1.xodr`). It did not exist on the lab PC, so the environment **silently fell
+back to Town10HD for every run there**, while the BC policy had been trained on `map1`.
+
+**Fix.** The path is now repo-relative.
+
+**Impact.** The comment does not say which runs were affected; any lab-machine run before 9 July
+may have been on the wrong map.
+
+### 5.5 Smaller fixes with outsized effect
+
+- **Dropout in the critic target.** Dropout made TD targets noisy; it was disabled in the actor and
+  critic, and the target network is always in eval mode (`3803ca1`).
+- **Replay buffer missing from checkpoints.** With `SAVE_BUFFER_EVERY = 4`, only the 100k-mark
+  checkpoints carried the replay buffer, so resuming from any other one restarted with an empty
+  buffer and caused catastrophic forgetting (the 2026-07-04 incident). It is now saved in every
+  checkpoint.
+- **Winner's-curse checkpoint selection.** With `EVAL_EPISODES = 5` and a bimodal return
+  distribution (std ≈ 850), `best_model.pt` was picked largely by luck. It was raised to 10 — still
+  noisy (§6.2).
+- **Stale replay-buffer rewards.** Demos relabeled under an older reward formula silently disagree
+  with the online reward. Handled by `scripts/rebuild_buffer.bat` and the preflight timestamp check.
 
 ---
 
-## 7. Historical Evidence Gaps & Record Discrepancies
+## 6. Results
 
-A strict audit of Git history, JSON summaries, TensorBoard event files, and hand-authored lab notes identified the following verified gaps and contradictions:
+### 6.1 Committed evaluations
 
-1. **Mismatch Between [`experiments/README.md`](../experiments/README.md) and Committed Nov 5 Evaluation JSONs**:
-   - [`experiments/README.md`](../experiments/README.md) summarizes Nov 5 / Nov 10 findings as `avg_len=1030, crashes=18/25` and `9/16 at_fault_static`.
-   - The committed `30`-episode evaluation JSON files under [`experiments/rl/sac/2026-11-05_08-39-08_Mani`](../experiments/rl/sac/2026-11-05_08-39-08_Mani) instead record:
-     - `2026-11-06_12-04-50`: `avg_return=1185.79 ± 854.47`, `avg_length=1147.97 ± 729.08`, `9 trunc / 21 term` (`14 at_fault_static`, `5 at_fault_front`, `2 side_contact`).
-     - `2026-11-06_15-12-57`: `avg_return=1210.10 ± 858.12`, `avg_length=1170.03 ± 726.27`, `9 trunc / 21 term` (`16 at_fault_static`, `3 at_fault_front`, `1 side_contact`, `1 unknown`).
-   - Either the note in `experiments/README.md` describes an un-committed `25`-episode / earlier run or reflects an outdated manual tally.
-2. **Timestamp Gap in Local Compiled RL Buffer (`dataset_rl_buffer.meta.json`)**:
-   - The local `imitation/data/processed/dataset_rl_buffer.meta.json` on disk records `"created_at": "2026-07-17 12:04:11"` and `"total_samples": 175797`. Whether a separate Windows buffer rebuild was executed locally prior to the `2026-11-05` SAC run is unverified from tracked or local workspace files because `imitation/data/` and `*.npz` are gitignored.
-3. **Uncommitted `2026-07-10` SAC Run Referenced in Config Comments**:
-   - Commit `91194ed` in `config/sac_config.py` cites a `2026-07-10` run (`14/30 survivals`), for which no directory, TensorBoard event file, or evaluation JSON exists in `experiments/` or `experiments_archive/`.
-4. **Incomplete `2026-07-17` Evaluations**:
-   - Neither post-hoc eval of `2026-07-17_12-07-03_Mani` completed `30` episodes: `eval/2026-07-17_21-46-36` stopped at `n=13` (`avg_ret=555.68, avg_len=1074.23`) and `eval/2026-07-17_21-53-40` stopped at `n=7` (`avg_ret=369.42, avg_len=869.43`).
-5. **Missing / Empty Artifacts for Intermediate Runs**:
-   - `experiments/bc/2026_05_03_21_45_02_bc_continuous_Mani/eval/2026-06-24_18-21-34` contains only an empty `tb/` directory (`n=0`, no evaluation summary).
-   - `experiments/bc/2026_06_28_03_20_04_bc_continuous_Mehdi` and `experiments/dagger/20260628_024006_Mehdi` have no committed `.pt` weights.
-   - `experiments_archive/offline_rl/iql/` (`2026_06_28`: `17_48_45`, `17_49_02`, `19_16_31`) has configuration records only — zero TensorBoard logs or saved models.
-   - Because `.gitignore` excludes `*.pt`, `*.tfevents.*`, `*.pkl`, `*.mp4`, and `*.npz`, binary artifacts only exist on the local machine where runs executed unless manually preserved.
+All numbers below are re-read from committed JSON files. "Survived" = reached the 2000-step cap.
+
+| Model | Traffic | n | Return | Length | Survived |
+|---|---|---|---|---|---|
+| BC `2026_05_03` (canonical) | 0 cars, old reward | 20 | -888 ± 281 | 1566 | 11/20 |
+| BC `2026_05_03` | 30 cars, old reward | 20 | -558 ± 299 | 667 | 0/20 |
+| BC `2026_05_03` | 0 cars, newer reward | 20 | 2071 ± 714 | 1629 | 11/20 |
+| BC `2026_06_28_Mehdi` | 30 cars | 30 | 313 ± 637 | 300 | 0/30 (7 crash, 23 stall) |
+| SAC `06-29` best | 30 cars | 10 | 1655 ± 727 | 1468 | 5/10 |
+| SAC `06-29` best | 60 cars | 10 | 760 ± 612 | 729 | 0/10 |
+| SAC `07-05` 300k | 30 cars | 30 | 1154 ± 845 | 1022 | 6/30 |
+| SAC `07-07` 500k | 30 cars | 30 | **1467 ± 930** | **1279** | **13/30** |
+| SAC `07-15` 1M | 30 cars | 30 | 1361 ± 907 | 1250 | 12/30 |
+| SAC `11-05` (Iteration 1) best | 30 cars | 30 | 1186 ± 854 | 1148 | 9/30 |
+| SAC `11-05` (Iteration 1) best, re-run | 30 cars | 30 | 1210 ± 858 | 1170 | 9/30 |
+
+Different rows used different reward versions, so returns are only comparable within a reward era.
+Episode length and survival count are the more robust cross-era measures.
+
+### 6.2 Did Iteration 1 help?
+
+**Not on the committed evidence.**
+
+| | 07-15 (1M, before) | 11-05 (Iteration 1) |
+|---|---|---|
+| Survived | 12/30 | 9/30 (both evaluations) |
+| Mean length | 1250 | 1148 / 1170 |
+| Static/off-road share of failures | not recorded (pre-forensics eval) | 14/21 and 16/21 |
+| Front-impact failures | not recorded | 5/21 and 3/21 |
+
+Off-road impacts, the failure mode Iteration 1 targeted, remain the dominant failure, and their
+share went up. The previous report's TB figures show periodic in-training evaluation peaking
+around 1868 at 650k steps (TB, unverified), well above the 30-episode result of the selected
+checkpoint. This is another sign that 10-episode periodic evaluation is too noisy for checkpoint
+selection.
+
+The comparison is confounded in four ways, so it does not prove Iteration 1 is harmful either:
+
+1. **Possibly stale buffer.** The previous audit found the processed buffer on the machine that ran
+   11-05 dated 17 July. If the run was started with `train_sac` directly rather than the preflight
+   script, it preloaded demos relabeled with the pre-Iteration-1 reward.
+2. **More than one change.** Relative to 07-15, 11-05 also differs in `ALPHA_MAX` from step 0, and
+   relative to 07-17 it re-enables the headway penalty. It is not a single-intervention ablation.
+3. **One seed each.**
+4. **Different checkpoints and tooling.** 07-15 evaluated its 1M checkpoint, 11-05 its `best_model.pt`.
+   A per-episode pairing of the two 30-episode evaluations shows almost no overlap in which
+   episodes survived (2 common, 10 only-before, 7 only-after), consistent with the evaluation code
+   having changed in between.
 
 ---
 
-## 8. Conclusions & Architectural Lessons Learned
+## 7. Current state
 
-1. **Stabilizing Online RL Required Joint Control Over Critics, Entropy, and BC Anchor Scaling**: Moving from `05-12` / `06-29` collapses to stable `500k`–`1M` training (`07-07`, `07-15`, `11-05`) depended simultaneously on critic warmup (`100k`), Huber critic loss, Q-normalized BC penalty anchoring (`USE_Q_NORM=True`), capped adaptive entropy (`ALPHA_MAX <= 0.3` / `0.1`), and fixing the scalar observation order (`91194ed`).
-2. **Traffic Density Exposes Policies That Succeed in Empty Maps**: Zero-car benchmarks (`2071.13` BC, `3783.49` archived BC) did not generalize to `30`-car or `60`-car CARLA scenes; evaluating directly in `30`-car traffic (`evaluate_sac.py`, paired Wilcoxon comparisons) proved essential to distinguish real robustness gains (`07-07` at `1466.60`, `07-15` statistically significant length gain `p=0.0240` vs `07-05`) from fragile fits.
-3. **Dense Safety Shaping Shifted Failure Modes Rather Than Eliminating Collisions**: Adding Forensics Iter 1 shaping (`PENALTY_PROXIMITY=-0.8`, `PENALTY_LANE_INVASION=-0.5`, `PENALTY_STALLING=-0.6`, `WEIGHT_CENTERING=0.4`) noticeably reduced `at_fault_front` rear-end collisions (`5/21` and `3/21` in `11-05` `30`-ep evals vs `6/15` in `07-17`), but left `at_fault_static` crashes as the dominant termination cause (`14/21` and `16/21`), pinning offline `best_model.pt` returns (`1185.79` / `1210.10`) below the `2026-07-07` peak (`1466.60`) even when TensorBoard periodic curves reached `1868.29`.
-4. **Discipline in Repository Hygiene Prevents Costly Lab Drift**: Consolidating paths (`SAVE_DIR` under `REPO_ROOT / 'experiments' / 'rl' / 'sac'`), adding [`rl/sac/preflight.py`](../rl/sac/preflight.py), and auditing step rewards with [`rl/reward_verifier.py`](../rl/reward_verifier.py) emerged directly in response to earlier hard-coded drives (`E:\SAC_Experiments`), observation-order bugs, and unrecorded experiment metadata.
+| Component | Status |
+|---|---|
+| CARLA environment, ground-truth BEV observations, collision/lane sensors | Working |
+| Continuous BC (`train_bc`, `evaluate_imitation`) | Working; primary baseline |
+| BC→SAC (`train_sac`, `evaluate_sac` with paired tests, preflight, run scripts) | Working and stable since July; best committed result 13/30 survivals in 30-car traffic |
+| Collision forensics, reward verifier, plotting | Working |
+| Interactive DAgger | Working after the `808c329` conflict fix; one round run; did not beat base BC |
+| AWAC | Runs, but all recorded runs degraded; superseded |
+| IQL | Code present; no saved models; dataset lost |
+| Discrete BC | **Broken** — `train_bc.py` builds a continuous model when `--mode discrete` is passed |
+| `build_dataset --out-path` | **Broken** — references an undefined `args.BC_OUT_PATH`; omit the flag |
+| Gaussian BC head | **Known bug**, disabled (`IS_GAUSSIAN = False`) |
+| Traffic-sign observation | Stub (returns zeros) |
+
+**Reproducibility gaps.**
+
+- `*.pt`, `*.npz`, `*.pkl` and TensorBoard files are gitignored. The canonical BC checkpoint
+  (`experiments/bc/2026_05_03_21_45_02_bc_continuous_Mani/models/best_model.pt`) is **not in git**,
+  so a fresh clone cannot start SAC until that file is copied in from a machine that has it.
+- Running on the lab PC over Remote Desktop requires GPU access for the RDP session (README).
+
+---
+
+## 8. Lessons
+
+1. **Closed-loop evaluation is the only reliable test.** The scalar permutation, the BC anchor bug
+   and the wrong map all left training curves looking normal.
+2. **Most SAC "instability" was a stack of independent defects,** not one hyperparameter. Stable
+   training arrived only once anchor, entropy, log-std bounds, Q-normalization, critic warm-up,
+   dropout and buffer persistence were all fixed. Several months of tuning (Phase 2) were spent
+   against problems that tuning could not fix.
+3. **Policies that work in empty maps fail in traffic.** Evaluating in 30-car traffic, with fixed
+   seeds and paired tests, is what separated real gains from noise.
+4. **Small evaluations mislead.** With per-episode return std near 850, 5- or 10-episode estimates
+   (and `best_model.pt` chosen from them) are close to a lottery; 30 paired episodes are a minimum.
+5. **Reward changes have hidden coupling.** Raising one positive term can make stalling profitable;
+   changing the reward without rebuilding the demonstration buffer makes offline and online rewards
+   disagree.
+6. **Counting failures beats guessing them.** The forensics classifier showed the remaining problem
+   is lane keeping and static impacts, not traffic interaction. That redirected the work, even
+   though the first reward-side attempt has not yet shown a gain.
+
+---
+
+## 9. Future directions
+
+1. **Re-run Iteration 1 cleanly:** rebuilt buffer verified by preflight, 3 seeds, evaluated against
+   a same-seed baseline run with the pre-Iteration-1 reward. Report survival with Wilson intervals
+   and paired McNemar/Wilcoxon tests.
+2. **Attack off-road failures directly:** distinguish solid from broken lane markings (the CARLA
+   lane-invasion event reports the marking type), add per-step off-road time to forensics, and look
+   at failure locations on the map. Mani's note that the car "can not turn at a corner and overtake
+   shortly afterwards" suggests specific geometry.
+3. **Separate the frame-stacking explanations:** a 3-frame model with a wider first convolution.
+4. **Commit or share the canonical BC checkpoint,** and record each run's buffer creation time in its
+   `config.json`.
+5. **Bridge to the perception stack:** the UT-Car vision work (RGB lane detection and distance
+   sensing on a Raspberry Pi car) produces the kind of signals this policy consumes as ground truth.
+   Measuring the policy on perceived rather than ground-truth inputs is the step that would turn
+   these results into a perception-to-control result.
+
+---
+
+## 10. Gaps in the evidence
+
+- **The "14/30" run (`2026-07-10`)** is cited in config comments but has no directory, config or
+  evaluation file.
+- **Training curves** (Q-values, alpha, periodic eval) are not in the repo; the values quoted here
+  from the previous report could not be re-verified.
+- **Which lab runs were on Town10HD** before `3803ca1` is not recorded.
+- **Whether 07-15 included the permutation fix** is uncertain (started a day before it was committed).
+- **Whether 11-05 used a rebuilt buffer** is unverified.
+- **07-17 evaluations** stopped at 13 and 7 episodes.
+- **Many early commits** have uninformative messages ("nothing", "idk-bouding box", "hashem karde
+  nemidunam", "whatever that is done last semester"); their purpose can only be inferred from diffs.
+- **Files deleted by the lab `git clean -dxf`** (24 Oct) cannot be recovered from git.
