@@ -3,6 +3,8 @@ from collections import Counter
 from pathlib import Path
 import argparse
 import json
+import math
+import random
 import numpy as np
 import torch
 from CarlaEnv.env import CarlaEnv
@@ -12,49 +14,22 @@ from config import general_config
 import datetime
 from torch.utils.tensorboard import SummaryWriter
 import carla
-import cv2
 from utils.obs_wrapper import CarlaObsWrapper, speed_map, turn_map
-from utils.reward_compiler import compile_reward 
+from utils.reward_compiler import compile_reward
+from utils.seed_utils import seed_everything
+from utils.hud_renderer import HudFrameData, LivePreviewWindow, render_standalone_dashboard
+from utils.eval_recorder import (
+    EpisodeTelemetryRecorder,
+    create_eval_cameras,
+    destroy_eval_cameras,
+    get_git_commit,
+    parse_video_res,
+    raw_spatial_flrb,
+)
 
 ACTION_MODE = bc_config.ACTION_MODE
 DEVICE = bc_config.DEVICE
 DEBUG_PRINT_STEPS = bc_config.DEBUG_PRINT_STEPS
-
-
-def create_video_recorder(env, save_path, width=640, height=360, fps=20):
-    world = env.world
-    ego_vehicle = env.ego_vehicle
-
-    bp_lib = world.get_blueprint_library()
-    cam_bp = bp_lib.find("sensor.camera.rgb")
-
-    cam_bp.set_attribute("image_size_x", str(width))
-    cam_bp.set_attribute("image_size_y", str(height))
-    cam_bp.set_attribute("fov", "90")
-
-    cam_transform = carla.Transform(
-        carla.Location(x=-6, z=3),
-        carla.Rotation(pitch=-15)
-    )
-
-    camera = world.spawn_actor(cam_bp, cam_transform, attach_to=ego_vehicle)
-
-    video = cv2.VideoWriter(
-        str(save_path),
-        cv2.VideoWriter_fourcc(*"mp4v"),
-        fps,
-        (width, height)
-    )
-
-    def callback(image):
-        array = np.frombuffer(image.raw_data, dtype=np.uint8)
-        array = array.reshape((image.height, image.width, 4))
-        frame = array[:, :, :3]   # remove alpha
-        frame = frame[:, :, ::-1] # BGRA → BGR
-        video.write(frame)
-
-    camera.listen(callback)
-    return camera, video
 
 
 def update_spectator(env):
@@ -95,7 +70,7 @@ def predict_action(policy, obs, wrapper: CarlaObsWrapper):
                     f"vy={obs['ego_speed_y'][0]:.3f}"
                 )
             debug_counter += 1
-            return env_action, (speed, turn)
+            return env_action, (speed, turn), None
 
         else:
             pred = policy(grid_t, scalars_t)
@@ -131,36 +106,137 @@ def predict_action(policy, obs, wrapper: CarlaObsWrapper):
                 print("-" * 40)
 
             debug_counter += 1
-            return env_action, None
+            return env_action, None, uncertainty
 
 
-def run_episode(env, policy, wrapper, max_steps=2000, render_log_every=200, video_path=None):
-    obs, _ = env.reset()
+def run_episode(
+    env,
+    policy,
+    wrapper,
+    max_steps=2000,
+    render_log_every=200,
+    video_path=None,
+    telemetry_path=None,
+    update_spectator_flag=True,
+    seed=None,
+    episode_idx=1,
+    video_res=(960, 540),
+    crf=25,
+    show_hud=True,
+    top_down=False,
+    live_window=None,
+):
+    obs, _ = env.reset(seed=seed)
     wrapper.reset()
 
-    camera = None
-    video = None
+    cameras = []
+    recorder = None
     if video_path is not None:
-        camera, video = create_video_recorder(env, video_path)
+        cameras, recorder = create_eval_cameras(
+            env,
+            video_path,
+            width=video_res[0],
+            height=video_res[1],
+            fps=20,
+            crf=crf,
+            show_hud=show_hud,
+            show_bev=show_hud,
+            top_down=top_down,
+        )
 
+    telemetry = EpisodeTelemetryRecorder(target_speed_ms=general_config.TARGET_SPEED_MS)
     rewards = []
+    cumulative_return = 0.0
     action_counts = Counter()
     terminated_flag = False
     truncated_flag = False
+    last_info = {}
 
     t0 = time.time()
     for t in range(max_steps):
-        env_action, action_log = predict_action(policy, obs, wrapper)
+        env_action, action_log, action_std = predict_action(policy, obs, wrapper)
         obs, _, terminated, truncated, info = env.step(env_action)
 
-
-        reward, _ = compile_reward(info, general_config, is_tensor=False)
+        reward, reward_metrics = compile_reward(info, general_config, is_tensor=False)
+        rewards.append(float(reward))
+        cumulative_return += float(reward)
+        last_info = info
 
         if action_log is not None:
             action_counts[action_log] += 1
 
-        update_spectator(env)
-        rewards.append(float(reward))
+        executed_action = info.get("executed_action", env_action if ACTION_MODE == "continuous" else [0.0, 0.0, 0.0])
+        raw_act_3 = env_action if ACTION_MODE == "continuous" else executed_action
+        spatial_flrb = raw_spatial_flrb(obs.get("presence"))
+
+        ego_z = 0.0
+        ego_yaw = None
+        if env.ego_vehicle is not None:
+            try:
+                ego_tr = env.ego_vehicle.get_transform()
+                ego_z = float(ego_tr.location.z)
+                ego_yaw = float(ego_tr.rotation.yaw)
+            except Exception:
+                pass
+
+        internals = {"action_std": action_std} if action_std is not None else {}
+        telemetry.record_step(
+            step=t + 1,
+            obs=obs,
+            info=info,
+            raw_action=raw_act_3,
+            executed_action=executed_action,
+            reward_total=reward,
+            reward_metrics=reward_metrics,
+            spatial_dists=spatial_flrb,
+            internals=internals,
+            ego_z=ego_z,
+            ego_yaw_deg=ego_yaw,
+        )
+
+        hud_data = None
+        if recorder is not None or (live_window is not None and live_window.enabled):
+            vx_w = float(info.get("velocity_x", 0.0))
+            vy_w = float(info.get("velocity_y", 0.0))
+            vz_w = float(info.get("velocity_z", 0.0))
+            speed_ms = math.sqrt(vx_w * vx_w + vy_w * vy_w + vz_w * vz_w)
+            raw_la = float(np.asarray(obs.get("lane_angle", [0.0])).reshape(-1)[0])
+            lane_angle = ((raw_la + math.pi) % (2.0 * math.pi)) - math.pi
+            status_banner = None
+            if terminated and info.get("collision_forensics"):
+                cf = info["collision_forensics"]
+                status_banner = f"CRASH: {cf.get('verdict', 'unknown')} ({cf.get('other_type', '')})"
+            hud_data = HudFrameData(
+                episode_idx=episode_idx,
+                step=t + 1,
+                max_steps=max_steps,
+                speed_ms=speed_ms,
+                target_speed_ms=general_config.TARGET_SPEED_MS,
+                raw_action=raw_act_3,
+                executed_action=executed_action,
+                reward_total=float(reward),
+                cumulative_return=cumulative_return,
+                reward_metrics=reward_metrics,
+                lane_offset_m=float(np.asarray(obs.get("ego_in_lane_position_x", [0.0])).reshape(-1)[0]),
+                lane_angle_rad=lane_angle,
+                lead_gap_m=float(reward_metrics.get("lead_gap_m", 999.0)),
+                spatial_dists=spatial_flrb,
+                presence=obs.get("presence"),
+                speed_x=obs.get("speed_x"),
+                speed_y=obs.get("speed_y"),
+                action_std=action_std,
+                status_banner=status_banner,
+            )
+
+        if recorder is not None:
+            composited = recorder.write_pending(hud_data=hud_data, timeout=2.0)
+            if live_window is not None and composited is not None:
+                live_window.show(composited)
+        elif live_window is not None and hud_data is not None:
+            live_window.show(render_standalone_dashboard(hud_data))
+
+        if update_spectator_flag:
+            update_spectator(env)
 
         if (t + 1) % render_log_every == 0:
             elapsed = time.time() - t0
@@ -174,17 +250,20 @@ def run_episode(env, policy, wrapper, max_steps=2000, render_log_every=200, vide
 
     ep_len = len(rewards)
 
-    if camera is not None:
-        camera.stop()
-        camera.destroy()
-    if video is not None:
-        video.release()
+    destroy_eval_cameras(cameras)
+    if recorder is not None:
+        recorder.release()
+
+    if telemetry_path is not None:
+        telemetry.save_npz(telemetry_path)
 
     return {
         "return": float(np.sum(rewards)),
-        "mean_reward": float(np.mean(rewards)) if len(rewards) > 0 else 0.0, # Added safety check for empty episodes
+        "mean_reward": float(np.mean(rewards)) if len(rewards) > 0 else 0.0,
         "length": ep_len,
         "end_reason": "terminated" if terminated_flag else ("truncated" if truncated_flag else "max_steps"),
+        "collision": last_info.get("collision_forensics"),
+        "telemetry_summary": telemetry.summarize(terminated=terminated_flag),
         "action_counts": action_counts,
     }
 
@@ -211,7 +290,8 @@ def resolve_paths(args):
         exp_dir = model_path.parents[1]
         config_path = exp_dir / "config.json"
         eval_dir = exp_dir / "eval"
-        eval_dir.mkdir(exist_ok=True)
+        if not getattr(args, "out_dir", None):
+            eval_dir.mkdir(exist_ok=True)
         return model_path, config_path, eval_dir
 
     root = Path(args.experiments_root)
@@ -219,7 +299,8 @@ def resolve_paths(args):
     model_path = get_best_or_last_checkpoint(exp_dir / "models")
     config_path = exp_dir / "config.json"
     eval_dir = exp_dir / "eval"
-    eval_dir.mkdir(exist_ok=True)
+    if not getattr(args, "out_dir", None):
+        eval_dir.mkdir(exist_ok=True)
     return model_path, config_path, eval_dir
 
 def load_policy_from_checkpoint(model_path, config_path):
@@ -286,11 +367,24 @@ def main():
     parser.add_argument("--exp_id", type=str, default=None)
     parser.add_argument("--model_path", type=str, default=None)
     parser.add_argument("--experiments_root", type=str, default=bc_config.BC_EXPERIMENT_FOLDER)
+    parser.add_argument("--seed", type=int, default=bc_config.GLOBAL_SEED)
+    parser.add_argument("--record", action="store_true", default=bc_config.RECORD_BC_EVAL_VID, help="Record H.264 HUD video of evaluation episodes")
+    parser.add_argument("--no-record", action="store_true", help="Disable video recording even if RECORD_BC_EVAL_VID is True")
+    parser.add_argument("--no-spectator", action="store_true", help="Don't update spectator camera")
     parser.add_argument("--watch", action="store_true",
-                        help="Render the sim so you can WATCH (no_rendering=False). Default is headless "
-                             "(faster, lower VRAM, reliable numbers). Launch CARLA WINDOWED for this.")
+                        help="Render the sim + live HUD dashboard so you can WATCH (no_rendering=False). Default is headless.")
+    parser.add_argument("--top-down", action="store_true", help="Also spawn a top-down bird's-eye RGB camera inset (higher CARLA GPU load)")
+    parser.add_argument("--no-hud", action="store_true", help="Record clean camera frames without 2D HUD / BEV PiP overlay")
+    parser.add_argument("--no-diagnose", action="store_true", help="Skip auto-generating diagnostics/ pack at the end of eval")
+    parser.add_argument("--video-res", type=str, default="960x540", help="Chase camera resolution WxH (default: 960x540)")
+    parser.add_argument("--crf", type=int, default=25, help="H.264 CRF quality (default: 25)")
+    parser.add_argument("--out-dir", type=str, default=None, help="Optional explicit output directory (keeps test/ad-hoc runs separate from experiments/)")
 
     args = parser.parse_args()
+    seed_everything(args.seed)
+    if args.no_record:
+        args.record = False
+    video_res = parse_video_res(args.video_res, default=(960, 540))
 
     global ACTION_MODE, DEVICE
     ACTION_MODE = args.mode
@@ -308,9 +402,16 @@ def main():
 
     wrapper = CarlaObsWrapper(norm_stats=norm_stats, device=DEVICE, action_mode=ACTION_MODE)
 
-    run_stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-    current_eval_dir = eval_dir / run_stamp
-    current_eval_dir.mkdir(exist_ok=True)
+    if args.out_dir:
+        current_eval_dir = Path(args.out_dir)
+        current_eval_dir.mkdir(parents=True, exist_ok=True)
+    else:
+        run_stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        current_eval_dir = eval_dir / run_stamp
+        current_eval_dir.mkdir(parents=True, exist_ok=True)
+    (current_eval_dir / "telemetry").mkdir(exist_ok=True)
+    if args.record:
+        (current_eval_dir / "videos").mkdir(exist_ok=True)
     print("Saving eval logs to:", current_eval_dir)
 
     tb_dir = current_eval_dir / "tb"
@@ -326,32 +427,46 @@ def main():
         action_mode=ACTION_MODE,
         random_ego_spawn=bc_config.RANDOM_EGO_START_POS,
         random_vehicle_spawn=bc_config.RANDOM_VEHICLE_START_POS,
-        no_rendering=not args.watch,   # default headless; --watch keeps the server rendering so the
-                                       # spectator cam (update_spectator) actually shows the car.
+        no_rendering=not (args.watch or args.record),
     )
     print("Action mode:", ACTION_MODE)
     print("Device:", DEVICE)
 
+    rng = random.Random(args.seed)
+    num_episodes = args.episodes
+    episode_seeds = [rng.randint(0, 2**32 - 1) for _ in range(num_episodes)]
+
     all_returns = []
     all_lengths = []
     end_reasons = Counter()
+    collision_verdicts = Counter()
+    policy_collision_verdicts = Counter()
+    spawn_artifacts = 0
     global_action_counts = Counter()
     overall_t0 = time.time()
-    num_episodes = args.episodes
+    live_window = LivePreviewWindow("BC Eval HUD", enabled=args.watch)
 
     try:
         for ep in range(num_episodes):
             print(f"\n=== Episode {ep+1}/{num_episodes} ===")
-            video_path = current_eval_dir / f"episode_{ep+1:03d}.mp4"
-            if not bc_config.RECORD_BC_EVAL_VID:
-                video_path = None
+            video_path = current_eval_dir / "videos" / f"episode_{ep+1:03d}.mp4" if args.record else None
+            telemetry_path = current_eval_dir / "telemetry" / f"episode_{ep+1:03d}.npz"
 
             result = run_episode(
                 env,
                 policy,
                 wrapper=wrapper,
                 max_steps=args.max_steps,
-                video_path=video_path
+                video_path=video_path,
+                telemetry_path=telemetry_path,
+                update_spectator_flag=not args.no_spectator,
+                seed=episode_seeds[ep],
+                episode_idx=ep + 1,
+                video_res=video_res,
+                crf=args.crf,
+                show_hud=not args.no_hud,
+                top_down=args.top_down,
+                live_window=live_window,
             )
 
             episode_path = current_eval_dir / f"episode_{ep+1:03d}.json"
@@ -361,19 +476,32 @@ def main():
                     "mean_reward": result["mean_reward"],
                     "length": result["length"],
                     "end_reason": result["end_reason"],
+                    "collision": result["collision"],
+                    "seed": episode_seeds[ep],
+                    "telemetry_summary": result["telemetry_summary"],
                     "action_counts": { f"{k[0]}_{k[1]}": v for k, v in result["action_counts"].items() }
                 }, f, indent=2)
 
             all_returns.append(result["return"])
             all_lengths.append(result["length"])
             end_reasons[result["end_reason"]] += 1
+            if result["collision"]:
+                verdict = result["collision"].get("verdict", "unknown")
+                collision_verdicts[verdict] += 1
+                if result["collision"].get("is_spawn_artifact"):
+                    spawn_artifacts += 1
+                else:
+                    policy_collision_verdicts[verdict] += 1
             global_action_counts.update(result["action_counts"])
 
+            crash_note = f", crash={result['collision']['verdict']}" if result["collision"] else ""
+            if result["collision"] and result["collision"].get("is_spawn_artifact"):
+                crash_note += " [spawn_artifact]"
             print(
                 f"Episode {ep+1}: return={result['return']:.2f}, "
                 f"mean_reward={result['mean_reward']:.3f}, "
                 f"length={result['length']}, "
-                f"end={result['end_reason']}"
+                f"end={result['end_reason']}{crash_note}"
             )
             # TensorBoard episode metrics
             tb_writer.add_scalar("eval/episode_return", result["return"], ep + 1)
@@ -386,6 +514,7 @@ def main():
         print(f"Avg return: {np.mean(all_returns):.2f} ± {np.std(all_returns):.2f}")
         print(f"Avg length: {np.mean(all_lengths):.1f} ± {np.std(all_lengths):.1f}")
         print(f"End reasons: {dict(end_reasons)}")
+        print(f"Policy collision verdicts: {dict(policy_collision_verdicts)} (spawn artifacts: {spawn_artifacts})")
         print(f"Wall time: {total_time:.1f}s")
 
         if ACTION_MODE == "discrete":
@@ -396,16 +525,29 @@ def main():
                 print(f"{speed_name} | {turn_name} : {v}")
 
         summary = {
+            "algorithm": "bc",
+            "model_path": str(model_path),
+            "git_commit": get_git_commit(Path(bc_config.REPO_ROOT)),
             "episodes": num_episodes,
             "avg_return": float(np.mean(all_returns)),
             "std_return": float(np.std(all_returns)),
+            "min_return": float(np.min(all_returns)),
+            "max_return": float(np.max(all_returns)),
             "avg_length": float(np.mean(all_lengths)),
             "std_length": float(np.std(all_lengths)),
             "end_reasons": dict(end_reasons),
+            "collision_verdicts": dict(collision_verdicts),
+            "policy_collision_verdicts": dict(policy_collision_verdicts),
+            "spawn_artifacts": int(spawn_artifacts),
             "wall_time_sec": total_time,
             "action_mode": ACTION_MODE,
             "smooth_steering": bc_config.SMOOTH_STEERING,
+            "carla_vehicles": bc_config.CARLA_VEHICLES,
             "number of cars": bc_config.CARLA_VEHICLES,
+            "video_recorded": args.record,
+            "top_down_recorded": bool(args.record and args.top_down),
+            "hud_enabled": bool(args.record and not args.no_hud),
+            "telemetry_recorded": True,
         }
 
         if ACTION_MODE == "discrete":
@@ -424,7 +566,16 @@ def main():
 
         print("Saved summary to:", summary_path)
 
+        if not args.no_diagnose:
+            try:
+                from scripts.diagnose_eval import generate_diagnostics
+                diag_dir = generate_diagnostics(current_eval_dir, map_path=args.map)
+                print(f"[DIAG] Diagnostics generated -> {diag_dir}")
+            except Exception as e:
+                print(f"[DIAG WARN] Auto-diagnostics failed (eval data is intact): {e}")
+
     finally:
+        live_window.close()
         try:
             env.close()
         except Exception:

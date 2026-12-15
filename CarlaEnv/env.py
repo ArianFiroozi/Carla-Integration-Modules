@@ -9,6 +9,7 @@ from CarlaEnv.VehicleControl import *
 from CarlaEnv.LoadOpenDrive2 import *
 from CarlaEnv.ObjectSpawn import *
 import os
+import math
 import carla
 from pathlib import Path
 import time
@@ -331,6 +332,16 @@ class CarlaEnv(gymnasium.Env):
             terminated = True
             self.vehicle_controller.collision_happened = False
 
+        # Enrich terminal collision forensics with step index and spawn-artifact classification
+        if terminated and 'collision_forensics' in info and isinstance(info['collision_forensics'], dict):
+            step_num = int(self.current_step + 1)
+            spd = info['collision_forensics'].get('ego_speed_ms')
+            spd_val = float(spd) if spd is not None else 0.0
+            info['collision_forensics']['step'] = step_num
+            info['collision_forensics']['is_spawn_artifact'] = bool(
+                step_num <= 3 or (step_num <= 15 and spd_val < 1.5)
+            )
+
         # Record the ACTUAL executed action (post throttle-floor/exclusivity) so the
         # replay buffer can store what was executed instead of the raw agent output.
         # In continuous mode `action` was reassigned by _process_action above.
@@ -430,7 +441,8 @@ class CarlaEnv(gymnasium.Env):
         except Exception:
             pass
 
-    def render_hud(self, action=None, matrix_length=25, matrix_width=11, cell_length=2.0, cell_width=2.0):
+    def render_hud(self, action=None, matrix_length=25, matrix_width=11, cell_length=2.0, cell_width=2.0,
+                   show_bev_box=False, show_npc_boxes=True):
         """
         Draws a live debug HUD over the CARLA world.
         - Draws a cyan perimeter on the ground showing the exact BEV grid boundaries.
@@ -463,7 +475,7 @@ class CarlaEnv(gymnasium.Env):
         # Yellow text is easier to read against CARLA's bright sky/fog
         text_loc = ego_loc + carla.Location(z=3.5) # Float 3.5 meters above the car
         world.debug.draw_string(text_loc, hud_text, draw_shadow=True,
-                                color=carla.Color(0, 0, 0), life_time=draw_time)
+                                color=carla.Color(255, 255, 0), life_time=draw_time)
 
         # ==========================================
         # 2. SCALABLE GRID HORIZON (Cyan Box)
@@ -486,16 +498,18 @@ class CarlaEnv(gymnasium.Env):
         bl = local_to_global(min_x, min_y) # Back-Left
         br = local_to_global(min_x, max_y) # Back-Right
 
-        # # Draw the Cyan Perimeter
-        # box_color = carla.Color(0, 255, 255)
-        # world.debug.draw_line(fl, fr, thickness=0.15, color=box_color, life_time=draw_time)
-        # world.debug.draw_line(fr, br, thickness=0.15, color=box_color, life_time=draw_time)
-        # world.debug.draw_line(br, bl, thickness=0.15, color=box_color, life_time=draw_time)
-        # world.debug.draw_line(bl, fl, thickness=0.15, color=box_color, life_time=draw_time)
+        if show_bev_box:
+            box_color = carla.Color(0, 255, 255)
+            world.debug.draw_line(fl, fr, thickness=0.12, color=box_color, life_time=draw_time)
+            world.debug.draw_line(fr, br, thickness=0.12, color=box_color, life_time=draw_time)
+            world.debug.draw_line(br, bl, thickness=0.12, color=box_color, life_time=draw_time)
+            world.debug.draw_line(bl, fl, thickness=0.12, color=box_color, life_time=draw_time)
 
         # ==========================================
         # 3. DYNAMIC VEHICLE COLORING
         # ==========================================
+        if not show_npc_boxes:
+            return
         for npc in world.get_actors().filter('vehicle.*'):
             if npc.id == self.ego_vehicle.id:
                 continue
@@ -512,8 +526,8 @@ class CarlaEnv(gymnasium.Env):
             in_x = min_x <= dx_local < max_x
             in_y = min_y <= dy_local < max_y
 
-            # Green if visible to the AI, Red if outside the AI's sensor horizon
-            color = carla.Color(0, 255, 0) if (in_x and in_y) else carla.Color(255, 0, 0)
+            # Muted green/red avoids blinding Unreal bloom in windowed `--watch` mode
+            color = carla.Color(0, 140, 0) if (in_x and in_y) else carla.Color(160, 30, 30)
             
             # Convert local bounding box to global world space!
             bb = npc.bounding_box
@@ -523,4 +537,4 @@ class CarlaEnv(gymnasium.Env):
             # We must add it to the car's global location to draw it properly.
             global_bb = carla.BoundingBox(npc_transform.location + bb.location, bb.extent)
             
-            world.debug.draw_box(global_bb, npc_transform.rotation, thickness=0.1, color=color, life_time=draw_time)
+            world.debug.draw_box(global_bb, npc_transform.rotation, thickness=0.06, color=color, life_time=draw_time)

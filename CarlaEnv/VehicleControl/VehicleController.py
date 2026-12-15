@@ -1,5 +1,6 @@
 import carla
 import json
+import math
 import numpy as np
 from pathlib import Path
 from config import general_config as config
@@ -110,6 +111,8 @@ class VehicleController():
                 lon = dx * fwd.x + dy * fwd.y   # impact source position along ego heading
                 vel = self.vehicle.get_velocity()
                 ego_speed = (vel.x ** 2 + vel.y ** 2 + vel.z ** 2) ** 0.5
+                imp = getattr(event, "normal_impulse", None)
+                imp_mag = ((imp.x ** 2 + imp.y ** 2 + imp.z ** 2) ** 0.5) if imp is not None else None
 
                 if not other_type.startswith("vehicle."):
                     verdict = "at_fault_static"   # wall / pole / off-road object: lane-keeping failure
@@ -120,13 +123,16 @@ class VehicleController():
                 else:
                     verdict = "side_contact"      # lateral scrape: lane-change conflict, ambiguous
 
+                road_ctx = self._compute_road_context(eloc, ego_tr, ego_speed=ego_speed)
                 self.last_collision = {
                     "verdict": verdict,
                     "other_type": other_type,
                     "impact_lon_m": round(float(lon), 2),
+                    "impulse_mag": round(float(imp_mag), 1) if imp_mag is not None else None,
                     "ego_speed_ms": round(float(ego_speed), 2),
                     "loc_x": round(float(eloc.x), 1),
                     "loc_y": round(float(eloc.y), 1),
+                    **road_ctx,
                 }
             except Exception:
                 self.last_collision = {"verdict": "unknown", "other_type": "unknown"}
@@ -193,8 +199,20 @@ class VehicleController():
 
         # Attach collision forensics on the terminal step (see collision_callback)
         if info['is_terminal_crash'] == 1:
-            info['collision_forensics'] = self.last_collision or {"verdict": "unknown",
-                                                                  "other_type": "off_map_fall"}
+            if self.last_collision is not None:
+                info['collision_forensics'] = dict(self.last_collision)
+            else:
+                ego_speed = (velocity.x ** 2 + velocity.y ** 2 + velocity.z ** 2) ** 0.5
+                road_ctx = self._compute_road_context(vehicle_loc, transform, ego_speed=ego_speed)
+                info['collision_forensics'] = {
+                    "verdict": "unknown",
+                    "other_type": "off_map_fall",
+                    "ego_speed_ms": round(float(ego_speed), 2),
+                    "loc_x": round(float(vehicle_loc.x), 1),
+                    "loc_y": round(float(vehicle_loc.y), 1),
+                    **road_ctx,
+                }
+            self.last_collision = None
 
         # --- RESET SENSORS & STATE ---
         if info['is_terminal_crash'] == 1:
@@ -210,6 +228,53 @@ class VehicleController():
         reward , _ = compile_reward(info, config, is_tensor=False)
         
         return reward, info
+
+    def _compute_road_context(self, vehicle_loc, ego_transform, ego_speed=None):
+        """
+        Compute road-relative terminal forensics (called ONLY on crash/fall steps).
+        Returns lateral offset/side in road frame, heading error, z, yaw, and 10m road curvature.
+        """
+        ctx = {
+            "loc_z": round(float(vehicle_loc.z), 2),
+            "yaw_deg": round(float(ego_transform.rotation.yaw), 1),
+        }
+        if ego_speed is not None:
+            ctx["ego_speed_ms"] = round(float(ego_speed), 2)
+        try:
+            world_map = self.world.get_map()
+            wp = world_map.get_waypoint(vehicle_loc, project_to_road=True)
+            if wp is not None:
+                wp_loc = wp.transform.location
+                wp_fwd = wp.transform.get_forward_vector()
+                dx = vehicle_loc.x - wp_loc.x
+                dy = vehicle_loc.y - wp_loc.y
+                # In CARLA's left-handed frame, right unit vector is (-wp_fwd.y, wp_fwd.x).
+                lat_offset = -dx * wp_fwd.y + dy * wp_fwd.x
+                car_fwd = ego_transform.get_forward_vector()
+                car_yaw = math.atan2(car_fwd.y, car_fwd.x)
+                road_yaw = math.atan2(wp_fwd.y, wp_fwd.x)
+                lane_angle = ((car_yaw - road_yaw + math.pi) % (2.0 * math.pi)) - math.pi
+
+                if lat_offset > 0.35:
+                    side = "right"
+                elif lat_offset < -0.35:
+                    side = "left"
+                else:
+                    side = "center"
+
+                ctx["lane_offset_m"] = round(float(lat_offset), 2)
+                ctx["lane_angle_rad"] = round(float(lane_angle), 3)
+                ctx["lateral_side"] = side
+
+                next_wps = wp.next(10.0)
+                if next_wps:
+                    n_fwd = next_wps[0].transform.get_forward_vector()
+                    n_yaw = math.atan2(n_fwd.y, n_fwd.x)
+                    curv_rad = ((n_yaw - road_yaw + math.pi) % (2.0 * math.pi)) - math.pi
+                    ctx["road_curvature_deg_10m"] = round(float(math.degrees(curv_rad)), 1)
+        except Exception:
+            pass
+        return ctx
     def _lead_vehicle_gap(self, max_dist=30.0):
         """
         Center-to-center longitudinal distance (m) to the nearest other vehicle inside the

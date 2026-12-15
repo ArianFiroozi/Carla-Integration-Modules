@@ -120,17 +120,19 @@ On Windows, `scripts\start_sac_forensics_run.bat [SEED]` runs the preflight and 
 ### 6. Evaluate and compare
 ```bash
 python -m rl.sac.evaluate_sac --exp_id <run dir name> --episodes 30
+python -m rl.sac.evaluate_sac --exp_id <run dir name> --episodes 5 --watch --top-down
 python -m rl.sac.evaluate_sac --model_path <A.pt> --compare_with <B.pt> --episodes 30   # paired Wilcoxon
+python -m imitation.evaluate_imitation --exp_id <run dir name> --episodes 20 --record
 ```
-Each episode JSON records a collision-forensics verdict (`at_fault_static`, `at_fault_front`,
-`side_contact`, `npc_rear_end`, `unknown`). `--watch` renders the drive and `--record` saves video.
+Both SAC and BC evaluators record H.264 HUD + 25×11 BEV videos (`--no-hud` for raw, `--top-down` for an optional bird's-eye RGB inset), save per-step telemetry (`telemetry/episode_XXX.npz`) with upgraded collision forensics, and auto-generate an agent-friendly `diagnostics/` pack (`--no-diagnose` to skip; `--out-dir` to isolate ad-hoc/test runs). `--watch` opens CARLA rendering alongside a live HUD/BEV dashboard.
 
 ### 7. Diagnostics
 ```bash
-python -m rl.reward_verifier --total-steps 2000    # live magnitude of each reward term
+python scripts/diagnose_eval.py [eval_dir_or_exp_dir]   # report.md, map_heatmap.png, X-Ray cards, compact reels
+python -m rl.reward_verifier --total-steps 2000         # live magnitude of each reward term
 python scripts/plot_run.py [experiments/rl/sac/<run>]
 ```
-TensorBoard logs are in each run's `tb/` folder.
+See **[docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md)** for the telemetry schema and HUD legend, and **[AGENTS.md](AGENTS.md)** for the AI-agent inspection protocol. TensorBoard logs are in each run's `tb/` folder.
 
 ---
 
