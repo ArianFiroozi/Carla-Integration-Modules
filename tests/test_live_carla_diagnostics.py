@@ -25,12 +25,29 @@ import unittest
 import cv2
 import numpy as np
 
+try:
+    import pytest
+    _CARLA_MARK = pytest.mark.carla
+except ImportError:
+    def _CARLA_MARK(obj):
+        return obj
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-def _is_carla_reachable(host: str = "127.0.0.1", port: int = 2000, timeout: float = 1.5) -> bool:
+def _get_carla_endpoint():
+    host = os.environ.get("CARLA_TEST_HOST", "127.0.0.1")
+    port = int(os.environ.get("CARLA_TEST_PORT", "2000"))
+    tm_port = int(os.environ.get("CARLA_TEST_TM_PORT", "8000"))
+    return host, port, tm_port
+
+
+def _is_carla_reachable(host: str = None, port: int = None, timeout: float = 1.5) -> bool:
+    env_host, env_port, _ = _get_carla_endpoint()
+    h = env_host if host is None else host
+    p = env_port if port is None else port
     try:
-        with socket.create_connection((host, port), timeout=timeout):
+        with socket.create_connection((h, p), timeout=timeout):
             return True
     except OSError:
         return False
@@ -56,9 +73,13 @@ def _find_sac_model() -> Path:
     raise FileNotFoundError("No SAC best_model.pt found under experiments/rl/sac")
 
 
+@_CARLA_MARK
 class TestLiveCarlaDiagnostics(unittest.TestCase):
-    @unittest.skipUnless(_is_carla_reachable(), "CARLA server is not listening on localhost:2000")
     def test_live_sac_one_episode_with_top_down_and_diagnostics(self):
+        host, port, tm_port = _get_carla_endpoint()
+        if not _is_carla_reachable(host, port):
+            self.skipTest(f"CARLA server is not listening on {host}:{port}")
+
         model_path = _find_sac_model()
         keep_output = os.environ.get("KEEP_LIVE_TEST_OUTPUT", "0") == "1"
 
@@ -72,6 +93,14 @@ class TestLiveCarlaDiagnostics(unittest.TestCase):
             out_dir = Path(tempfile.mkdtemp(prefix="carla_diag_live_test_"))
             cleanup = True
 
+        guard = None
+        try:
+            from tests.conftest import CarlaOwnershipGuard
+            guard = CarlaOwnershipGuard(host=host, port=port, tm_port=tm_port)
+            guard.__enter__()
+        except Exception:
+            guard = None
+
         try:
             cmd = [
                 sys.executable,
@@ -84,6 +113,9 @@ class TestLiveCarlaDiagnostics(unittest.TestCase):
                 "--record",
                 "--top-down",
                 "--no-spectator",
+                "--carla-host", host,
+                "--carla-port", str(port),
+                "--carla-tm-port", str(tm_port),
                 "--out-dir", str(out_dir),
             ]
             res = subprocess.run(cmd, cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=180)
@@ -132,6 +164,11 @@ class TestLiveCarlaDiagnostics(unittest.TestCase):
             self.assertEqual(manifest["telemetry_mode"], "full")
             self.assertEqual(manifest["kpis"]["episodes"], 2)
         finally:
+            if guard is not None:
+                try:
+                    guard.cleanup()
+                except Exception:
+                    pass
             if cleanup and out_dir.exists():
                 shutil.rmtree(out_dir, ignore_errors=True)
 

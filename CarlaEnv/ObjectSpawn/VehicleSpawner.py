@@ -6,7 +6,7 @@ import random
 import carla
 import random
 
-def spawn_vehicles(client, num_vehicles=0, random_spawn=True, rng=None):
+def spawn_vehicles(client, num_vehicles=0, random_spawn=True, rng=None, tm_port=8000):
     """
     rng: a random.Random() instance. If None, creates a new one.
     """
@@ -14,7 +14,7 @@ def spawn_vehicles(client, num_vehicles=0, random_spawn=True, rng=None):
         rng = random.Random()
 
     world = client.get_world()
-    traffic_manager = client.get_trafficmanager()
+    traffic_manager = client.get_trafficmanager(int(tm_port))
     speed_profiles = [
 
 

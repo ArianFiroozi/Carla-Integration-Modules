@@ -70,10 +70,14 @@ class CarlaEnv(gymnasium.Env):
     metadata = {"render_modes": ["human"], "render_fps": 60}
     
     def __init__(self, map_path, walkers_count, vehicles_count, max_steps=40000, init_speed=0.5, action_mode="discrete",
-                 random_ego_spawn=True, random_vehicle_spawn=True, smooth_steering=False, no_rendering=True):
+                 random_ego_spawn=True, random_vehicle_spawn=True, smooth_steering=False, no_rendering=True,
+                 host="localhost", port=2000, tm_port=8000):
         super(CarlaEnv, self).__init__()
         _init_runtime_files()
 
+        self.host = host
+        self.port = int(port)
+        self.tm_port = int(tm_port)
         self.walkers_count = walkers_count
         self.vehicles_count = vehicles_count
         self.init_speed = init_speed
@@ -83,7 +87,7 @@ class CarlaEnv(gymnasium.Env):
         # lane-invasion sensors, no cameras), so we can run the server WITHOUT rendering.
         # This massively reduces GPU load and is the main fix for RDP/virtual-GPU freezes.
         self.no_rendering = no_rendering
-        self.client = carla.Client("localhost", 2000)
+        self.client = carla.Client(self.host, self.port)
         self.client.set_timeout(20.0)  # was 10.0; tolerate occasional slow ticks before erroring
 
         self.random_ego_spawn = random_ego_spawn
@@ -219,7 +223,8 @@ class CarlaEnv(gymnasium.Env):
             self.client,
             self.vehicles_count,
             random_spawn=self.random_vehicle_spawn,
-            rng=self._rng               
+            rng=self._rng,
+            tm_port=self.tm_port,
         )
         self.walkers = spawn_pedestrians(
             self.world,
@@ -252,7 +257,7 @@ class CarlaEnv(gymnasium.Env):
         settings.max_substeps = int(fixed_dt / settings.max_substep_delta_time) + 1
         self.world.apply_settings(settings)
 
-        tm = self.client.get_trafficmanager()
+        tm = self.client.get_trafficmanager(self.tm_port)
         tm.set_synchronous_mode(True)
         # Hybrid physics: NPCs far from the ego get cheap kinematic updates instead of full
         # physics -> large CPU/GPU savings and far fewer sync-mode deadlocks with traffic.
@@ -453,7 +458,7 @@ class CarlaEnv(gymnasium.Env):
         except Exception:
             pass
         try:
-            tm = self.client.get_trafficmanager()
+            tm = self.client.get_trafficmanager(self.tm_port)
             tm.set_synchronous_mode(False)
         except Exception:
             pass

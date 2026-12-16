@@ -1,0 +1,338 @@
+{
+  "generated_at": "2026-12-16 15:52:12",
+  "git_commit": "fefaee2",
+  "exit_status": 1,
+  "environment": {
+    "python": "3.8.10",
+    "pytest": "8.3.5",
+    "numpy": "1.24.4",
+    "torch": "2.4.1+cu124",
+    "cuda_available": true
+  },
+  "cli_args": [
+    "-m",
+    "carla",
+    "--save-report",
+    "--report-name",
+    "live_carla_baseline",
+    "-v"
+  ],
+  "totals": {
+    "collected": 11,
+    "passed": 9,
+    "failed": 2,
+    "error": 0,
+    "skipped": 0,
+    "xfailed": 0,
+    "xpassed": 0,
+    "duration_s": 82.066
+  },
+  "tests": [
+    {
+      "nodeid": "tests/test_live_carla_diagnostics.py::TestLiveCarlaDiagnostics::test_live_sac_one_episode_with_top_down_and_diagnostics",
+      "file": "tests/test_live_carla_diagnostics.py",
+      "outcome": "passed",
+      "duration_s": 38.10668,
+      "markers": [
+        "carla"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_live_carla_env.py::TestLiveActuatorPhysics::test_throttle_launch_curve_and_floor_physics",
+      "file": "tests/test_live_carla_env.py",
+      "outcome": "passed",
+      "duration_s": 4.538010300000003,
+      "markers": [
+        "carla"
+      ],
+      "properties": {
+        "throttle_launch_curve": {
+          "0.0": {
+            "raw_throttle": 0.0,
+            "executed_throttle": 0.0,
+            "carla_control_throttle": 0.0,
+            "speed_after_1_5s_ms": 0.0,
+            "dist_traveled_m": 0.0
+          },
+          "0.04": {
+            "raw_throttle": 0.04,
+            "executed_throttle": 0.04,
+            "carla_control_throttle": 0.04,
+            "speed_after_1_5s_ms": 0.0,
+            "dist_traveled_m": 0.0
+          },
+          "0.1": {
+            "raw_throttle": 0.1,
+            "executed_throttle": 0.13,
+            "carla_control_throttle": 0.13,
+            "speed_after_1_5s_ms": 0.0,
+            "dist_traveled_m": 0.0
+          },
+          "0.13": {
+            "raw_throttle": 0.13,
+            "executed_throttle": 0.13,
+            "carla_control_throttle": 0.13,
+            "speed_after_1_5s_ms": 0.0,
+            "dist_traveled_m": 0.0
+          },
+          "0.18": {
+            "raw_throttle": 0.18,
+            "executed_throttle": 0.18,
+            "carla_control_throttle": 0.18,
+            "speed_after_1_5s_ms": 1.12,
+            "dist_traveled_m": 0.058
+          },
+          "0.25": {
+            "raw_throttle": 0.25,
+            "executed_throttle": 0.25,
+            "carla_control_throttle": 0.25,
+            "speed_after_1_5s_ms": 1.534,
+            "dist_traveled_m": 1.009
+          },
+          "0.5": {
+            "raw_throttle": 0.5,
+            "executed_throttle": 0.5,
+            "carla_control_throttle": 0.5,
+            "speed_after_1_5s_ms": 3.828,
+            "dist_traveled_m": 2.664
+          }
+        }
+      },
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_live_carla_env.py::TestLiveActuatorPhysics::test_braking_deceleration_curve_from_cruise_speed",
+      "file": "tests/test_live_carla_env.py",
+      "outcome": "passed",
+      "duration_s": 7.091830199999997,
+      "markers": [
+        "carla"
+      ],
+      "properties": {
+        "braking_deceleration_curve": {
+          "0.0": {
+            "raw_brake": 0.0,
+            "executed_brake": 0.0,
+            "carla_control_brake": 0.0,
+            "initial_speed_ms": 6.087,
+            "speed_after_0_25s_ms": 6.207,
+            "final_speed_ms": 4.648,
+            "stopping_time_s": null,
+            "effective_decel_mps2": 1.439
+          },
+          "0.1": {
+            "raw_brake": 0.1,
+            "executed_brake": 0.1,
+            "carla_control_brake": 0.1,
+            "initial_speed_ms": 6.079,
+            "speed_after_0_25s_ms": 6.097,
+            "final_speed_ms": 4.403,
+            "stopping_time_s": null,
+            "effective_decel_mps2": 1.675
+          },
+          "0.3": {
+            "raw_brake": 0.3,
+            "executed_brake": 0.3,
+            "carla_control_brake": 0.3,
+            "initial_speed_ms": 6.074,
+            "speed_after_0_25s_ms": 5.986,
+            "final_speed_ms": 0.0,
+            "stopping_time_s": 0.8,
+            "effective_decel_mps2": 7.592
+          },
+          "0.6": {
+            "raw_brake": 0.6,
+            "executed_brake": 0.6,
+            "carla_control_brake": 0.6,
+            "initial_speed_ms": 6.051,
+            "speed_after_0_25s_ms": 5.903,
+            "final_speed_ms": 0.0,
+            "stopping_time_s": 0.6,
+            "effective_decel_mps2": 10.085
+          },
+          "1.0": {
+            "raw_brake": 1.0,
+            "executed_brake": 1.0,
+            "carla_control_brake": 1.0,
+            "initial_speed_ms": 6.054,
+            "speed_after_0_25s_ms": 5.84,
+            "final_speed_ms": 0.0,
+            "stopping_time_s": 0.5,
+            "effective_decel_mps2": 12.107
+          }
+        }
+      },
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_live_carla_env.py::TestLiveActuatorPhysics::test_pedal_overlap_executes_net_control_and_flags_reward_penalty",
+      "file": "tests/test_live_carla_env.py",
+      "outcome": "passed",
+      "duration_s": 0.39352269999999834,
+      "markers": [
+        "carla"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_live_carla_env.py::TestLiveBEVAndSensorsGroundTruth::test_live_bev_matches_carla_actors_walls_and_lead_gap",
+      "file": "tests/test_live_carla_env.py",
+      "outcome": "passed",
+      "duration_s": 0.17053200000000146,
+      "markers": [
+        "carla"
+      ],
+      "properties": {
+        "live_lead_gap_error_m": 0.0,
+        "live_npc_at_dx6_dy_neg0_2_cells": [
+          [
+            15,
+            4
+          ]
+        ]
+      },
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_live_carla_env.py::TestLiveBEVAndSensorsGroundTruth::test_live_sensors_fire_on_deliberate_lane_invasion_and_collision",
+      "file": "tests/test_live_carla_env.py",
+      "outcome": "passed",
+      "duration_s": 2.0862685999999897,
+      "markers": [
+        "carla"
+      ],
+      "properties": {
+        "sensor_test_lane_invasion_step": 36,
+        "sensor_test_collision_forensics": {
+          "verdict": "at_fault_static",
+          "other_type": "static.unknown",
+          "impact_lon_m": 60.42,
+          "impulse_mag": 10060.1,
+          "ego_speed_ms": 5.15,
+          "loc_x": 89.9,
+          "loc_y": 76.2,
+          "loc_z": 0.0,
+          "yaw_deg": 161.1,
+          "lane_offset_m": -0.4,
+          "lane_angle_rad": 0.674,
+          "lateral_side": "left",
+          "road_curvature_deg_10m": 0.0,
+          "step": 69,
+          "is_spawn_artifact": false
+        }
+      },
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_live_carla_env.py::TestLiveResetSpawnAndTeardownStability::test_multi_reset_spawn_stability_and_zero_actor_leak",
+      "file": "tests/test_live_carla_env.py",
+      "outcome": "passed",
+      "duration_s": 7.252156399999997,
+      "markers": [
+        "carla"
+      ],
+      "properties": {
+        "multi_reset_count": 12,
+        "multi_reset_min_vehicles": 31,
+        "multi_reset_max_vehicles": 31,
+        "multi_reset_sensor_counts": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "multi_reset_spawn_artifact_crashes": 0
+      },
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_live_carla_env.py::TestLiveResetSpawnAndTeardownStability::test_env_close_reverts_sync_mode_and_cleans_up_actors_and_sensors",
+      "file": "tests/test_live_carla_env.py",
+      "outcome": "failed",
+      "duration_s": 0.32839780000000474,
+      "markers": [
+        "carla"
+      ],
+      "properties": {
+        "post_close_sync_mode": false,
+        "post_close_leaked_vehicles": 11,
+        "post_close_leaked_sensors": 2
+      },
+      "failure_message": "AssertionError: CarlaEnv.close() leaked 11 vehicles and 2 listening sensors on the server",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_live_carla_env.py::TestLiveRolloutInfoVsObsRewardAudit::test_scripted_rollout_obs_space_controls_and_info_vs_obs_reward_audit",
+      "file": "tests/test_live_carla_env.py",
+      "outcome": "passed",
+      "duration_s": 6.657783800000004,
+      "markers": [
+        "carla"
+      ],
+      "properties": {
+        "rollout_steps": 150,
+        "rollout_terminated": false,
+        "rollout_mean_speed_ms": 4.548,
+        "rollout_lane_invasion_steps": 0,
+        "info_vs_obs_reward_mae": 0.0249,
+        "info_vs_obs_reward_max_diff": 0.6,
+        "info_vs_obs_non_invasion_mae": 0.0249,
+        "info_vs_obs_proximity_mismatch_steps": 0,
+        "control_async_race_lag_steps": 0
+      },
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_live_carla_env.py::TestLiveSeedDeterminism::test_seed_determinism_empty_map_spawns_and_trajectory",
+      "file": "tests/test_live_carla_env.py",
+      "outcome": "passed",
+      "duration_s": 1.9430116000000055,
+      "markers": [
+        "carla"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_live_carla_env.py::TestLiveSeedDeterminism::test_seed_determinism_with_traffic_initial_spawns_and_multistep_tm",
+      "file": "tests/test_live_carla_env.py",
+      "outcome": "failed",
+      "duration_s": 13.49769760000001,
+      "markers": [
+        "carla"
+      ],
+      "properties": {
+        "tm_spawn_count": 30,
+        "tm_ticks_run": [
+          160,
+          160
+        ],
+        "tm_init_max_diff_m": 0.0,
+        "tm_final_max_npc_diff_m": 35.0439,
+        "tm_final_ego_diff_m": 0.0005
+      },
+      "failure_message": "AssertionError: Traffic Manager multi-step trajectories diverged across identical env.reset(seed=42) runs: max_npc_diff=35.044m, ego_diff=0.000m (CarlaEnv.reset does not call tm.set_random_device_seed)",
+      "skip_reason": null
+    }
+  ]
+}

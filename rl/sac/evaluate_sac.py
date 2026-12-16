@@ -311,6 +311,9 @@ def main():
     parser.add_argument("--crf", type=int, default=25, help="H.264 CRF quality (lower=higher quality, default: 25)")
     parser.add_argument("--out-dir", type=str, default=None, help="Optional explicit output directory (keeps test/ad-hoc runs separate from experiments/)")
     parser.add_argument("--compare_with", type=str, default=None, help="Path to a second model checkpoint for paired comparison (Wilcoxon test).")
+    parser.add_argument("--carla-host", type=str, default="localhost", help="CARLA RPC host (default: localhost)")
+    parser.add_argument("--carla-port", type=int, default=2000, help="CARLA RPC port (default: 2000)")
+    parser.add_argument("--carla-tm-port", type=int, default=8000, help="CARLA Traffic Manager port (default: 8000)")
 
     seed_everything(bc_config.GLOBAL_SEED)
 
@@ -380,6 +383,9 @@ def main():
         random_ego_spawn=cfg.RANDOM_EGO_START_POS,
         random_vehicle_spawn=cfg.RANDOM_VEHICLE_START_POS,
         no_rendering=not (args.watch or args.record),  # watching/recording needs the server to render
+        host=args.carla_host,
+        port=args.carla_port,
+        tm_port=args.carla_tm_port,
     )
 
     # ---- Generate deterministic episode seeds ----
