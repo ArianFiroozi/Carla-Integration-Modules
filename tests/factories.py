@@ -12,6 +12,10 @@ from types import SimpleNamespace
 from typing import Any, Dict, Iterable, Optional, Sequence, Tuple
 
 import numpy as np
+import torch
+from torch.utils.data import TensorDataset
+
+from utils.replay_buffer import SACReplayBuffer
 
 
 def make_reward_cfg(**overrides: Any) -> SimpleNamespace:
@@ -342,5 +346,299 @@ def write_synthetic_rl_dataset(
     meta_path.write_text(
         json.dumps({"total_samples": N, "normalization_stats": stats}, indent=2),
         encoding="utf-8",
+    )
+    return path
+
+
+def make_bc_train_cfg(**overrides: Any) -> SimpleNamespace:
+    defaults = dict(
+        ACTION_MODE="continuous",
+        SCALING_METHOD="z_score",
+        MAX_SPEED=30.0,
+        WINDOW_SIZE=1,
+        USE_ONE_HOT_GRID=True,
+        USE_SPATIAL_FEATURES=True,
+        SIMPLIFY_ACTIONS=True,
+        USE_CONTINUOUS_UNDERSAMPLING=False,
+        UNDERSAMPLING_THRESHOLD=0.05,
+        UNDERSAMPLING_PROBABILITY=0.6,
+        IS_GAUSSIAN=False,
+        IS_DECOUPLED=False,
+        MIN_STD=0.05,
+        MAX_STD=1.0,
+        USE_WEIGHTED_LOSS=False,
+        STEER_LOSS_WEIGHT=3.0,
+        THROTTLE_LOSS_WEIGHT=1.0,
+        BRAKE_LOSS_WEIGHT=1.0,
+        WEIGHTED_LOSS_THRESHOLD=0.1,
+        CNN_CHANNELS=[8, 16],
+        KERNEL_SIZES=[3, 3],
+        SCALAR_N_MLP_LAYERS=2,
+        SCALAR_MLP_HIDDEN_SIZE=16,
+        HEAD_N_MLP_LAYERS=2,
+        HEAD_MLP_HIDDEN_SIZE=16,
+        LATENT_DIM=32,
+        ACTION_LOW=[0.0, 0.0, -1.0],
+        ACTION_HIGH=[1.0, 1.0, 1.0],
+        GLOBAL_SEED=42,
+        BC_LR=1e-3,
+        BC_BATCH_SIZE=8,
+    )
+    defaults.update(overrides)
+    return SimpleNamespace(**defaults)
+
+
+def make_sac_cfg(**overrides: Any) -> SimpleNamespace:
+    defaults = dict(
+        GRID_CHANNELS=5,
+        SCALAR_DIM=8,
+        LATENT_DIM=32,
+        ACTION_DIM=3,
+        ACTION_LOW=[0.0, 0.0, -1.0],
+        ACTION_HIGH=[1.0, 1.0, 1.0],
+        CNN_CHANNELS=[8, 16],
+        KERNEL_SIZES=[3, 3],
+        SCALAR_N_MLP_LAYERS=2,
+        SCALAR_MLP_HIDDEN_SIZE=16,
+        HEAD_N_MLP_LAYERS=2,
+        HEAD_MLP_HIDDEN_SIZE=16,
+        LOG_STD_INIT_BIAS=-2.0,
+        LOG_STD_MIN=-2.5,
+        LOG_STD_MAX=-1.0,
+        GAMMA=0.99,
+        TAU=0.05,
+        AUTO_ENTROPY=True,
+        INIT_ALPHA=0.05,
+        TARGET_ENTROPY_SCALE=1.7,
+        ALPHA_MAX=0.1,
+        USE_HUBER_LOSS=True,
+        USE_Q_NORM=True,
+        ACTOR_LR=1e-3,
+        CRITIC_LR=1e-3,
+        ALPHA_LR=1e-3,
+        WEIGHT_DECAY=0.0,
+        BC_PENALTY_INIT=10.0,
+        BC_PENALTY_STEPS=100,
+        BC_PENALTY_FLOOR=2.0,
+        BATCH_SIZE=8,
+        CRITIC_WARMUP_STEPS=2,
+        FORCE_SKIP_WARMUP=False,
+        CRITIC_UPDATE_EVERY=1,
+        ACTOR_UPDATE_EVERY=1,
+        ALPHA_UPDATE_EVERY=1,
+        TARGET_UPDATE_INTERVAL=1,
+    )
+    defaults.update(overrides)
+    return SimpleNamespace(**defaults)
+
+
+def make_awac_cfg(**overrides: Any) -> SimpleNamespace:
+    defaults = dict(
+        GRID_CHANNELS=5,
+        SCALAR_DIM=8,
+        LATENT_DIM=32,
+        ACTION_DIM=3,
+        ACTION_LOW=[0.0, 0.0, -1.0],
+        ACTION_HIGH=[1.0, 1.0, 1.0],
+        CNN_CHANNELS=[8, 16],
+        KERNEL_SIZES=[3, 3],
+        SCALAR_N_MLP_LAYERS=2,
+        SCALAR_MLP_HIDDEN_SIZE=16,
+        HEAD_N_MLP_LAYERS=2,
+        HEAD_MLP_HIDDEN_SIZE=16,
+        LOG_STD_INIT_BIAS=-2.0,
+        LOG_STD_MIN=-5.0,
+        LOG_STD_MAX=-2.5,
+        GAMMA=0.99,
+        TAU=0.05,
+        AWAC_LAMBDA=1.0,
+        AWAC_NUM_SAMPLES=4,
+        USE_HUBER_LOSS=True,
+        ACTOR_LR=1e-3,
+        CRITIC_LR=1e-3,
+        WEIGHT_DECAY=0.0,
+        BATCH_SIZE=8,
+        CRITIC_WARMUP_STEPS=2,
+        CRITIC_UPDATE_EVERY=1,
+        ACTOR_UPDATE_EVERY=1,
+        TARGET_UPDATE_INTERVAL=1,
+    )
+    defaults.update(overrides)
+    return SimpleNamespace(**defaults)
+
+
+def make_iql_cfg(**overrides: Any) -> SimpleNamespace:
+    defaults = dict(
+        GRID_CHANNELS=5,
+        SCALAR_DIM=8,
+        LATENT_DIM=32,
+        ACTION_DIM=3,
+        ACTION_LOW=[0.0, 0.0, -1.0],
+        ACTION_HIGH=[1.0, 1.0, 1.0],
+        CNN_CHANNELS=[8, 16],
+        KERNEL_SIZES=[3, 3],
+        SCALAR_N_MLP_LAYERS=2,
+        SCALAR_MLP_HIDDEN_SIZE=16,
+        HEAD_N_MLP_LAYERS=2,
+        HEAD_MLP_HIDDEN_SIZE=16,
+        LOG_STD_INIT_BIAS=-2.0,
+        GAMMA=0.99,
+        TAU=0.05,
+        TARGET_UPDATE_INTERVAL=1,
+        ACTOR_LR=1e-3,
+        CRITIC_LR=1e-3,
+        BATCH_SIZE=8,
+        IQL_TAU=0.7,
+        IQL_BETA=3.0,
+    )
+    defaults.update(overrides)
+    return SimpleNamespace(**defaults)
+
+
+def make_populated_replay_buffer(
+    n_online: int = 32,
+    n_expert: int = 0,
+    grid_channels: int = 5,
+    scalar_dim: int = 8,
+    action_dim: int = 3,
+    device: str = "cpu",
+    constant_reward: Optional[float] = None,
+    done_value: Optional[float] = None,
+    seed: int = 0,
+) -> SACReplayBuffer:
+    rng = np.random.default_rng(seed)
+    capacity = max(16, n_online + 8)
+    buf = SACReplayBuffer(capacity=capacity, device=device)
+
+    for i in range(n_online):
+        g = rng.normal(0.0, 0.5, size=(grid_channels, 25, 11)).astype(np.float32)
+        s = rng.normal(0.0, 0.5, size=(scalar_dim,)).astype(np.float32)
+        ng = rng.normal(0.0, 0.5, size=(grid_channels, 25, 11)).astype(np.float32)
+        ns = rng.normal(0.0, 0.5, size=(scalar_dim,)).astype(np.float32)
+        a = np.array(
+            [
+                rng.uniform(0.05, 0.95),
+                rng.uniform(0.0, 0.5),
+                rng.uniform(-0.8, 0.8),
+            ][:action_dim],
+            dtype=np.float32,
+        )
+        r = float(constant_reward) if constant_reward is not None else float(rng.uniform(-1.0, 1.5))
+        d = float(done_value) if done_value is not None else (1.0 if (i % 10 == 9) else 0.0)
+        buf.add(g, s, a, r, ng, ns, d)
+
+    if n_expert > 0:
+        buf.exp_grid_obs = rng.normal(0.0, 0.5, size=(n_expert, grid_channels, 25, 11)).astype(np.float32)
+        buf.exp_scalar_obs = rng.normal(0.0, 0.5, size=(n_expert, scalar_dim)).astype(np.float32)
+        buf.exp_next_grid_obs = rng.normal(0.0, 0.5, size=(n_expert, grid_channels, 25, 11)).astype(np.float32)
+        buf.exp_scalar_obs_next = rng.normal(0.0, 0.5, size=(n_expert, scalar_dim)).astype(np.float32)
+        buf.exp_actions = np.column_stack(
+            [
+                rng.uniform(0.05, 0.95, size=n_expert),
+                rng.uniform(0.0, 0.5, size=n_expert),
+                rng.uniform(-0.8, 0.8, size=n_expert),
+            ]
+        )[:, :action_dim].astype(np.float32)
+        if constant_reward is not None:
+            buf.exp_rewards = np.full((n_expert, 1), float(constant_reward), dtype=np.float32)
+        else:
+            buf.exp_rewards = rng.uniform(-1.0, 1.5, size=(n_expert, 1)).astype(np.float32)
+        if done_value is not None:
+            buf.exp_dones = np.full((n_expert, 1), float(done_value), dtype=np.float32)
+        else:
+            buf.exp_dones = np.zeros((n_expert, 1), dtype=np.float32)
+        buf.expert_size = n_expert
+        buf.has_expert = True
+        buf.total_size = buf.online_size + buf.expert_size
+
+    return buf
+
+
+def make_synthetic_bc_dataset(
+    n: int = 24,
+    grid_channels: int = 5,
+    scalar_dim: int = 8,
+    mode: str = "continuous",
+    n_speed: int = 4,
+    n_turn: int = 3,
+    constant_target: Optional[Sequence[float]] = None,
+    seed: int = 0,
+) -> TensorDataset:
+    gen = torch.Generator().manual_seed(seed)
+    grids = torch.randn((n, grid_channels, 25, 11), generator=gen, dtype=torch.float32) * 0.5
+    scalars = torch.randn((n, scalar_dim), generator=gen, dtype=torch.float32) * 0.5
+
+    if mode == "discrete":
+        speed = torch.randint(0, n_speed, (n,), generator=gen, dtype=torch.long)
+        turn = torch.randint(0, n_turn, (n,), generator=gen, dtype=torch.long)
+        targets = torch.stack([speed, turn], dim=1)
+    else:
+        if constant_target is not None:
+            targets = torch.tensor(constant_target, dtype=torch.float32).unsqueeze(0).repeat(n, 1)
+        else:
+            # Smooth learnable mapping from scalars[:, :3] into valid [0,1] x [0,1] x [-1,1]
+            thr = torch.sigmoid(scalars[:, 0] * 1.5)
+            brk = torch.sigmoid(-scalars[:, 1] * 1.5) * 0.5
+            str_ang = torch.tanh(scalars[:, 2] * 1.5)
+            targets = torch.stack([thr, brk, str_ang], dim=1)
+
+    return TensorDataset(grids, scalars, targets)
+
+
+def write_synthetic_continuous_offline_demo(
+    path: Path,
+    T: int = 12,
+    terminated_at_end: bool = True,
+    terminal_reward: float = -10.0,
+    step_reward: float = 1.0,
+) -> Path:
+    """
+    Write a synthetic raw offline episode .npz matching `ImitationController._save_episode`
+    (3-dim continuous float32 actions, `terminated`, `truncated`, `done`, `rewards`, `obs_*`).
+    """
+    presence = np.stack([make_presence_grid(ego_val=9, npcs=[(16, 5)]) for _ in range(T)], axis=0).astype(np.float32)
+    speed_x = np.zeros((T, 25, 11), dtype=np.float32)
+    speed_y = np.zeros((T, 25, 11), dtype=np.float32)
+
+    ego_vx = np.linspace(4.0, 6.0, T, dtype=np.float32).reshape(T, 1)
+    ego_vy = np.zeros((T, 1), dtype=np.float32)
+    lane_ang = np.zeros((T, 1), dtype=np.float32)
+    lane_pos = np.zeros((T, 1), dtype=np.float32)
+    throttle = np.full((T, 1), 0.4, dtype=np.float32)
+    brake = np.zeros((T, 1), dtype=np.float32)
+    steer = np.linspace(-0.1, 0.1, T, dtype=np.float32).reshape(T, 1)
+    reverse = np.zeros((T, 1), dtype=np.float32)
+
+    actions = np.column_stack([throttle[:, 0], brake[:, 0], steer[:, 0]]).astype(np.float32)
+    rewards = np.full((T,), float(step_reward), dtype=np.float32)
+    terminated = np.zeros((T,), dtype=bool)
+    truncated = np.zeros((T,), dtype=bool)
+    if terminated_at_end:
+        terminated[-1] = True
+        rewards[-1] = float(terminal_reward)
+    else:
+        truncated[-1] = True
+    done = terminated | truncated
+
+    np.savez_compressed(
+        path,
+        obs_presence=presence,
+        obs_speed_x=speed_x,
+        obs_speed_y=speed_y,
+        obs_lane_angle=lane_ang,
+        obs_traffic_signs=np.zeros((T, 5), dtype=np.float32),
+        obs_max_speed=np.full((T, 1), 100.0, dtype=np.float32),
+        obs_ego_speed_x=ego_vx,
+        obs_ego_speed_y=ego_vy,
+        obs_ego_in_lane_position_x=lane_pos,
+        obs_throttle=throttle,
+        obs_brake=brake,
+        obs_steering_angle=steer,
+        obs_reverse=reverse,
+        actions=actions,
+        rewards=rewards,
+        terminated=terminated,
+        truncated=truncated,
+        done=done,
     )
     return path

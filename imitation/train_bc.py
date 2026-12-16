@@ -27,10 +27,6 @@ import torch.nn.functional as F
 
 from utils.seed_utils import seed_everything, seed_worker
 
-seed_everything(bc_config.GLOBAL_SEED)
-g = torch.Generator()
-g.manual_seed(bc_config.GLOBAL_SEED)
-
 def get_device(device_arg):
     if device_arg == "auto":
         return torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -153,7 +149,8 @@ def evaluate_discrete(model, loader, device):
     } 
 
 @torch.no_grad()
-def evaluate_continuous(model, loader, device, is_gaussian=False):
+def evaluate_continuous(model, loader, device, is_gaussian=False, cfg=None):
+    c = cfg if cfg is not None else bc_config
     model.eval()
 
     mae_sum = 0.0
@@ -176,7 +173,7 @@ def evaluate_continuous(model, loader, device, is_gaussian=False):
         # Handle Gaussian vs Standard Continuous
         if is_gaussian:
             mean, log_std = pred
-            log_std = torch.clamp(log_std, min=bc_config.MIN_STD, max=bc_config.MAX_STD)
+            log_std = torch.clamp(log_std, min=c.MIN_STD, max=c.MAX_STD)
 
             nll = squashed_gaussian_nll(
                 mean, log_std, target,
@@ -297,7 +294,8 @@ def debug_sampler_distribution(steer, weights, n_samples=200000):
         print(f"{lo:+.1f} to {hi:+.1f} | raw {raw_pct:5.2f}% -> sampled {samp_pct:5.2f}%")
 
 
-def train_epoch_continuous(model, loader, opt, device):
+def train_epoch_continuous(model, loader, opt, device, cfg=None):
+    c = cfg if cfg is not None else bc_config
     model.train()
     total_loss = 0
     seen = 0
@@ -310,9 +308,9 @@ def train_epoch_continuous(model, loader, opt, device):
         pred = model(grid, scalars)
 
 
-        if bc_config.IS_GAUSSIAN:
+        if c.IS_GAUSSIAN:
             mean, log_std = pred
-            log_std = torch.clamp(log_std, min=bc_config.MIN_STD, max=bc_config.MAX_STD)
+            log_std = torch.clamp(log_std, min=c.MIN_STD, max=c.MAX_STD)
 
             # action_scale/action_bias should be buffers in the policy
             nll = squashed_gaussian_nll(
@@ -329,14 +327,14 @@ def train_epoch_continuous(model, loader, opt, device):
             
 
 
-        if bc_config.USE_WEIGHTED_LOSS:
-            throttle_loss = per_element_loss[:, 0] * bc_config.THROTTLE_LOSS_WEIGHT
-            brake_loss = per_element_loss[:, 1] * bc_config.BRAKE_LOSS_WEIGHT
+        if c.USE_WEIGHTED_LOSS:
+            throttle_loss = per_element_loss[:, 0] * c.THROTTLE_LOSS_WEIGHT
+            brake_loss = per_element_loss[:, 1] * c.BRAKE_LOSS_WEIGHT
             
             steer_diff = torch.abs(target[:, 2])
             steer_weights = torch.where(
-                steer_diff > bc_config.WEIGHTED_LOSS_THRESHOLD,
-                torch.tensor(bc_config.STEER_LOSS_WEIGHT, device=device, dtype=torch.float32),
+                steer_diff > c.WEIGHTED_LOSS_THRESHOLD,
+                torch.tensor(c.STEER_LOSS_WEIGHT, device=device, dtype=torch.float32),
                 torch.tensor(1.0, device=device, dtype=torch.float32)
             )
             steer_loss = per_element_loss[:, 2] * steer_weights
@@ -462,7 +460,41 @@ def count_parameters(model):
 
 
 
+def build_bc_model(mode, is_gaussian, grid_channels, scalar_dim, n_speed=None, n_turn=None, cfg=None):
+    c = cfg if cfg is not None else bc_config
+    kwargs = {
+        "grid_channels": grid_channels,
+        "scalar_dim": scalar_dim,
+        "cnn_channels": c.CNN_CHANNELS,
+        "kernel_sizes": c.KERNEL_SIZES,
+        "head_n_mlp_layers": c.HEAD_N_MLP_LAYERS,
+        "head_mlp_hidden_size": c.HEAD_MLP_HIDDEN_SIZE,
+        "scalar_n_mlp_layers": c.SCALAR_N_MLP_LAYERS,
+        "scalar_mlp_hidden_size": c.SCALAR_MLP_HIDDEN_SIZE,
+        "latent_dim": c.LATENT_DIM,
+        "decoupled": c.IS_DECOUPLED,
+    }
+
+    if mode == "discrete":
+        return ImitationPolicy(
+            mode="continuous",
+            is_gaussian=is_gaussian,
+            action_low=c.ACTION_LOW,
+            action_high=c.ACTION_HIGH,
+            **kwargs
+        )
+    return ImitationPolicy(
+        mode="continuous",
+        is_gaussian=is_gaussian,
+        **kwargs
+    )
+
+
 def main():
+
+    seed_everything(bc_config.GLOBAL_SEED)
+    g = torch.Generator()
+    g.manual_seed(bc_config.GLOBAL_SEED)
 
     parser = argparse.ArgumentParser()
 
@@ -670,34 +702,16 @@ def main():
     scalar_dim = scalars0.numel()
 
     # Model Initialization
-    kwargs = {
-    "grid_channels": grid_channels,
-    "scalar_dim": scalar_dim,
-    "cnn_channels": bc_config.CNN_CHANNELS,
-    "kernel_sizes": bc_config.KERNEL_SIZES,
-    "head_n_mlp_layers": bc_config.HEAD_N_MLP_LAYERS,
-    "head_mlp_hidden_size": bc_config.HEAD_MLP_HIDDEN_SIZE,
-    "scalar_n_mlp_layers": bc_config.SCALAR_N_MLP_LAYERS,
-    "scalar_mlp_hidden_size": bc_config.SCALAR_MLP_HIDDEN_SIZE,
-    "latent_dim": bc_config.LATENT_DIM,
-    "decoupled": bc_config.IS_DECOUPLED
-    }
-
-    if args.mode == "discrete":
-        model = ImitationPolicy(
-            mode="continuous",
-            is_gaussian=args.is_gaussian,
-            action_low=bc_config.ACTION_LOW,
-            action_high=bc_config.ACTION_HIGH,
-            **kwargs
-        ).to(device)
-
-    else:
-        model = ImitationPolicy(
-            mode="continuous",
-            is_gaussian=args.is_gaussian,
-            **kwargs
-        ).to(device)
+    model = build_bc_model(
+        mode=args.mode,
+        is_gaussian=args.is_gaussian,
+        grid_channels=grid_channels,
+        scalar_dim=scalar_dim,
+        n_speed=n_speed if args.mode == "discrete" else None,
+        n_turn=n_turn if args.mode == "discrete" else None,
+        cfg=bc_config,
+    ).to(device)
+    if args.mode != "discrete":
         print("Scalar dimension:", scalar_dim)
         print("Grid channels:", grid_channels)
         print("Grid shape:", grid0.shape)

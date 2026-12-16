@@ -19,8 +19,6 @@ from utils.seed_utils import seed_everything
 from utils.experiment_utils import get_experiment_creator
 import concurrent.futures
 
-seed_everything(bc_config.GLOBAL_SEED)
-
 # =========================================================
 # DAGGER HYPERPARAMETERS
 # =========================================================
@@ -36,14 +34,28 @@ FINETUNE_LR = 1e-4
 
 # Directories
 DAGGER_DATA_DIR = Path(bc_config.DATA_DIR) / "interventions_raw"
-DAGGER_DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 
 class EnsembleDAgger:
-    def __init__(self, env, wrapper, device, grid_channels, scalar_dim):
+    def __init__(
+        self,
+        env,
+        wrapper,
+        device,
+        grid_channels,
+        scalar_dim,
+        cfg=None,
+        ensemble_size=None,
+        data_dir=None,
+        seed=None,
+    ):
         self.env = env
         self.wrapper = wrapper
         self.device = device
+        self.cfg = cfg if cfg is not None else bc_config
+        self.ensemble_size = ENSEMBLE_SIZE if ensemble_size is None else int(ensemble_size)
+        self.data_dir = Path(DAGGER_DATA_DIR if data_dir is None else data_dir)
+        self.seed = self.cfg.GLOBAL_SEED if seed is None else int(seed)
 
         self.models = []
         self.optimizers = []
@@ -51,25 +63,25 @@ class EnsembleDAgger:
         self.grid_channels = grid_channels
         self.scalar_dim = scalar_dim
 
-        print(f"[INIT] Initializing Ensemble of {ENSEMBLE_SIZE} Actor Models...")
-        for i in range(ENSEMBLE_SIZE):
-            torch.manual_seed(bc_config.GLOBAL_SEED + i * 100)
+        print(f"[INIT] Initializing Ensemble of {self.ensemble_size} Actor Models...")
+        for i in range(self.ensemble_size):
+            torch.manual_seed(self.seed + i * 100)
             model = ImitationPolicy(
                 mode="continuous",
                 is_gaussian=False,
                 grid_channels=self.grid_channels,
                 scalar_dim=self.scalar_dim,
-                cnn_channels=bc_config.CNN_CHANNELS,
-                kernel_sizes=bc_config.KERNEL_SIZES,
-                head_n_mlp_layers=bc_config.HEAD_N_MLP_LAYERS,
-                head_mlp_hidden_size=bc_config.HEAD_MLP_HIDDEN_SIZE,
-                scalar_n_mlp_layers=bc_config.SCALAR_N_MLP_LAYERS,
-                scalar_mlp_hidden_size=bc_config.SCALAR_MLP_HIDDEN_SIZE,
-                latent_dim=bc_config.LATENT_DIM,
-                decoupled=bc_config.IS_DECOUPLED
+                cnn_channels=self.cfg.CNN_CHANNELS,
+                kernel_sizes=self.cfg.KERNEL_SIZES,
+                head_n_mlp_layers=self.cfg.HEAD_N_MLP_LAYERS,
+                head_mlp_hidden_size=self.cfg.HEAD_MLP_HIDDEN_SIZE,
+                scalar_n_mlp_layers=self.cfg.SCALAR_N_MLP_LAYERS,
+                scalar_mlp_hidden_size=self.cfg.SCALAR_MLP_HIDDEN_SIZE,
+                latent_dim=self.cfg.LATENT_DIM,
+                decoupled=self.cfg.IS_DECOUPLED
             ).to(self.device)
 
-            opt = optim.AdamW(model.parameters(), lr=bc_config.BC_LR)
+            opt = optim.AdamW(model.parameters(), lr=self.cfg.BC_LR)
             self.models.append(model)
             self.optimizers.append(opt)
 
@@ -78,23 +90,25 @@ class EnsembleDAgger:
     # ==============================================================================
     # PHASE 1: WARM-UP (TRUE BAGGING IMPLEMENTED)
     # ==============================================================================
-    def warmup(self, dataset):
-        print(f"\n--- [PHASE 1] Warming up ensemble concurrently with TRUE BAGGING ({WARMUP_EPOCHS} Epochs) ---")
+    def warmup(self, dataset, epochs=None, batch_size=None):
+        n_epochs = WARMUP_EPOCHS if epochs is None else int(epochs)
+        bs = self.cfg.BC_BATCH_SIZE if batch_size is None else int(batch_size)
+        print(f"\n--- [PHASE 1] Warming up ensemble concurrently with TRUE BAGGING ({n_epochs} Epochs) ---")
 
-        # Create 5 distinct DataLoaders, each seeing a random 80% of the dataset
+        # Create distinct DataLoaders, each seeing a random 80% of the dataset
         loaders = []
         N = len(dataset)
         subset_size = int(0.8 * N)
 
-        for i in range(ENSEMBLE_SIZE):
+        for i in range(self.ensemble_size):
             # Unique generator for each subset to guarantee different overlapping splits
-            g = torch.Generator().manual_seed(bc_config.GLOBAL_SEED + i * 100)
+            g = torch.Generator().manual_seed(self.seed + i * 100)
             indices = torch.randperm(N, generator=g)[:subset_size].tolist()
             sampler = torch.utils.data.SubsetRandomSampler(indices, generator=g)
 
             loader = DataLoader(
                 dataset,
-                batch_size=bc_config.BC_BATCH_SIZE,
+                batch_size=bs,
                 sampler=sampler,
                 drop_last=True # Ensure identical batch counts across zipped loaders
             )
@@ -102,9 +116,9 @@ class EnsembleDAgger:
 
         num_batches = len(loaders[0])
 
-        for epoch in range(WARMUP_EPOCHS):
+        for epoch in range(n_epochs):
             t0 = time.time()
-            model_loss_sums = [0.0] * ENSEMBLE_SIZE
+            model_loss_sums = [0.0] * self.ensemble_size
 
             # ZIP loaders: Each model gets its own distinct batch of data simultaneously
             for batches in zip(*loaders):
@@ -126,11 +140,11 @@ class EnsembleDAgger:
                     return loss.item()
 
                 # MULTITHREADING: Train all models concurrently on their unique batches
-                with concurrent.futures.ThreadPoolExecutor(max_workers=ENSEMBLE_SIZE) as executor:
-                    futures = [executor.submit(train_single_model, i) for i in range(ENSEMBLE_SIZE)]
+                with concurrent.futures.ThreadPoolExecutor(max_workers=self.ensemble_size) as executor:
+                    futures = [executor.submit(train_single_model, i) for i in range(self.ensemble_size)]
                     results = [f.result() for f in futures]
 
-                for i in range(ENSEMBLE_SIZE):
+                for i in range(self.ensemble_size):
                     model_loss_sums[i] += results[i]
 
             # Format the output for the terminal
@@ -139,7 +153,7 @@ class EnsembleDAgger:
             mean_ensemble_loss = sum(epoch_losses) / len(epoch_losses)
             losses_str = " | ".join([f"M{i}: {l:.4f}" for i, l in enumerate(epoch_losses)])
 
-            print(f"Warmup Epoch [{epoch+1:02d}/{WARMUP_EPOCHS:02d}] "
+            print(f"Warmup Epoch [{epoch+1:02d}/{n_epochs:02d}] "
                   f"| Time: {time_taken:.1f}s "
                   f"| Mean Loss: {mean_ensemble_loss:.4f} "
                   f"| Models: [{losses_str}]")
@@ -149,14 +163,14 @@ class EnsembleDAgger:
     # PERSISTENCE: save / load the warmed ensemble, and export a single SAC-ready BC
     # ==============================================================================
     def save_ensemble(self, out_dir, norm_stats=None):
-        """Persist all ENSEMBLE_SIZE warmed models + meta, so a collection session never
+        """Persist all ensemble warmed models + meta, so a collection session never
         has to re-warm from scratch (resume with --load-ensemble)."""
         out_dir = Path(out_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
         for i, m in enumerate(self.models):
             torch.save(m.state_dict(), out_dir / f"ensemble_model_{i}.pt")
         meta = {
-            "ensemble_size": ENSEMBLE_SIZE,
+            "ensemble_size": self.ensemble_size,
             "grid_channels": int(self.grid_channels),
             "scalar_dim": int(self.scalar_dim),
             "is_gaussian": False,
@@ -164,7 +178,7 @@ class EnsembleDAgger:
         }
         with open(out_dir / "ensemble_meta.json", "w") as f:
             json.dump(meta, f, indent=2)
-        print(f"[SAVE] Ensemble ({ENSEMBLE_SIZE} models) + meta saved -> {out_dir}")
+        print(f"[SAVE] Ensemble ({self.ensemble_size} models) + meta saved -> {out_dir}")
 
     def load_ensemble(self, in_dir):
         """Reload a previously-saved ensemble (skips warmup)."""
@@ -172,7 +186,7 @@ class EnsembleDAgger:
         for i, m in enumerate(self.models):
             sd = torch.load(in_dir / f"ensemble_model_{i}.pt", map_location=self.device)
             m.load_state_dict(sd)
-        print(f"[LOAD] Ensemble ({ENSEMBLE_SIZE} models) reloaded <- {in_dir}")
+        print(f"[LOAD] Ensemble ({self.ensemble_size} models) reloaded <- {in_dir}")
 
     def export_for_sac(self, out_dir, norm_stats=None, model_index=0):
         """
@@ -327,7 +341,7 @@ class EnsembleDAgger:
         return intervention_buffer, obs
 
 
-    def _dump_to_disk(self, buffer):
+    def _dump_to_disk(self, buffer, out_dir=None):
         data = {}
         obs_keys = buffer[0]["obs"].keys()
 
@@ -341,10 +355,13 @@ class EnsembleDAgger:
         data["dones"] = np.array([s["done"] for s in buffer], dtype=np.bool_)
         data["t"] = np.array([s["t"] for s in buffer], dtype=np.int32)
 
+        target_dir = Path(out_dir) if out_dir is not None else self.data_dir
+        target_dir.mkdir(parents=True, exist_ok=True)
         ts = time.strftime("%Y%m%d_%H%M%S")
-        out_path = DAGGER_DATA_DIR / f"intervention_{ts}.npz"
+        out_path = target_dir / f"intervention_{ts}.npz"
         np.savez_compressed(out_path, **data)
         print(f"[PHASE 5] Saved raw intervention data to -> {out_path}")
+        return out_path
 
     # ==============================================================================
     # MAIN EXECUTION LOOP
@@ -451,6 +468,8 @@ class EnsembleDAgger:
 
 
 if __name__ == "__main__":
+    seed_everything(bc_config.GLOBAL_SEED)
+    DAGGER_DATA_DIR.mkdir(parents=True, exist_ok=True)
     parser = argparse.ArgumentParser()
     parser.add_argument("--map", type=str, default=bc_config.CARLA_MAP_PATH)
     parser.add_argument("--device", default=bc_config.DEVICE)

@@ -99,11 +99,17 @@ class BCGaussianContinuousHead(nn.Module):
         n_mlp_layers=2,
         mlp_hidden_size=64,
         decoupled=False,
+        log_std_init_bias=None,
     ):
         super().__init__()
         self.decoupled = decoupled
         self.log_std_min = log_std_min
         self.log_std_max = log_std_max
+        init_bias = (
+            general_config.LOG_STD_INIT_BIAS
+            if log_std_init_bias is None
+            else log_std_init_bias
+        )
 
         if decoupled:
             self.speed_net, sd = build_mlp(latent_dim, mlp_hidden_size, n_mlp_layers)
@@ -120,11 +126,11 @@ class BCGaussianContinuousHead(nn.Module):
 
         # bias init TODO: add to config
         if not decoupled:
-            self.log_std_head.bias.data.fill_(general_config.LOG_STD_INIT_BIAS)
+            self.log_std_head.bias.data.fill_(init_bias)
             nn.init.zeros_(self.log_std_head.weight)
         else:
-            self.speed_logstd.bias.data.fill_(general_config.LOG_STD_INIT_BIAS)
-            self.steer_logstd.bias.data.fill_(general_config.LOG_STD_INIT_BIAS)
+            self.speed_logstd.bias.data.fill_(init_bias)
+            self.steer_logstd.bias.data.fill_(init_bias)
             
 
 

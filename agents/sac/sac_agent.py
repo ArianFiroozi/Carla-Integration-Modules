@@ -6,6 +6,7 @@ import torch.optim as optim
 from torch.distributions import Normal
 
 from config import sac_config as cfg
+_default_cfg = cfg
 from networks.feature_extractor import FeatureExtractor
 from networks.actor_heads import BCGaussianContinuousHead
 from networks.critic_heads import TwinQCriticHead
@@ -26,16 +27,18 @@ class SACActor(nn.Module):
         log_std_max=2,
         action_low=None,
         action_high=None,
+        cfg=None,
     ):
         super().__init__()
+        c = cfg if cfg is not None else _default_cfg
         self.feature_extractor = FeatureExtractor(
             grid_channels=grid_channels,
             scalar_dim=scalar_dim,
             latent_dim=latent_dim,
-            cnn_channels=cfg.CNN_CHANNELS,
-            kernel_sizes=cfg.KERNEL_SIZES,
-            n_mlp_layers=cfg.SCALAR_N_MLP_LAYERS,
-            mlp_hidden_size=cfg.SCALAR_MLP_HIDDEN_SIZE,
+            cnn_channels=getattr(c, "CNN_CHANNELS", _default_cfg.CNN_CHANNELS),
+            kernel_sizes=getattr(c, "KERNEL_SIZES", _default_cfg.KERNEL_SIZES),
+            n_mlp_layers=getattr(c, "SCALAR_N_MLP_LAYERS", _default_cfg.SCALAR_N_MLP_LAYERS),
+            mlp_hidden_size=getattr(c, "SCALAR_MLP_HIDDEN_SIZE", _default_cfg.SCALAR_MLP_HIDDEN_SIZE),
             dropout=0.0,   # no dropout in the RL actor (consistent train/eval, no stochastic latents)
         )
         self.head = BCGaussianContinuousHead(
@@ -43,8 +46,9 @@ class SACActor(nn.Module):
             action_dim=action_dim,
             log_std_min=log_std_min,
             log_std_max=log_std_max,
-            n_mlp_layers=cfg.HEAD_N_MLP_LAYERS,
-            mlp_hidden_size=cfg.HEAD_MLP_HIDDEN_SIZE
+            n_mlp_layers=getattr(c, "HEAD_N_MLP_LAYERS", _default_cfg.HEAD_N_MLP_LAYERS),
+            mlp_hidden_size=getattr(c, "HEAD_MLP_HIDDEN_SIZE", _default_cfg.HEAD_MLP_HIDDEN_SIZE),
+            log_std_init_bias=getattr(c, "LOG_STD_INIT_BIAS", None),
         )
 
         # action scaling buffers
@@ -97,16 +101,17 @@ class SACCritic(nn.Module):
     """
     Critic = FeatureExtractor + TwinQHead
     """
-    def __init__(self, grid_channels=5, scalar_dim=8, latent_dim=128, action_dim=3):
+    def __init__(self, grid_channels=5, scalar_dim=8, latent_dim=128, action_dim=3, cfg=None):
         super().__init__()
+        c = cfg if cfg is not None else _default_cfg
         self.feature_extractor = FeatureExtractor(
             grid_channels=grid_channels,
             scalar_dim=scalar_dim,
             latent_dim=latent_dim,
-            cnn_channels=cfg.CNN_CHANNELS,
-            kernel_sizes=cfg.KERNEL_SIZES,
-            n_mlp_layers=cfg.SCALAR_N_MLP_LAYERS,
-            mlp_hidden_size=cfg.SCALAR_MLP_HIDDEN_SIZE,
+            cnn_channels=getattr(c, "CNN_CHANNELS", _default_cfg.CNN_CHANNELS),
+            kernel_sizes=getattr(c, "KERNEL_SIZES", _default_cfg.KERNEL_SIZES),
+            n_mlp_layers=getattr(c, "SCALAR_N_MLP_LAYERS", _default_cfg.SCALAR_N_MLP_LAYERS),
+            mlp_hidden_size=getattr(c, "SCALAR_MLP_HIDDEN_SIZE", _default_cfg.SCALAR_MLP_HIDDEN_SIZE),
             dropout=0.0,   # no dropout in the Q-network: dropout in the target made TD targets noisy
         )
         self.head = TwinQCriticHead(
@@ -121,27 +126,30 @@ class SACCritic(nn.Module):
 
 
 class SACAgent:
-    def __init__(self, device=None):
+    def __init__(self, device=None, cfg=None):
+        self.cfg = cfg if cfg is not None else _default_cfg
         self.device = device or (torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu"))
 
         # Actor
         self.actor = SACActor(
-            grid_channels=cfg.GRID_CHANNELS,
-            scalar_dim=cfg.SCALAR_DIM,
-            latent_dim=cfg.LATENT_DIM,
-            action_dim=cfg.ACTION_DIM,
-            log_std_min=cfg.LOG_STD_MIN,
-            log_std_max=cfg.LOG_STD_MAX,
-            action_low=cfg.ACTION_LOW,
-            action_high=cfg.ACTION_HIGH,
+            grid_channels=self.cfg.GRID_CHANNELS,
+            scalar_dim=self.cfg.SCALAR_DIM,
+            latent_dim=self.cfg.LATENT_DIM,
+            action_dim=self.cfg.ACTION_DIM,
+            log_std_min=self.cfg.LOG_STD_MIN,
+            log_std_max=self.cfg.LOG_STD_MAX,
+            action_low=self.cfg.ACTION_LOW,
+            action_high=self.cfg.ACTION_HIGH,
+            cfg=self.cfg,
         ).to(self.device)
 
         # Critic + target
         self.critic = SACCritic(
-            grid_channels=cfg.GRID_CHANNELS,
-            scalar_dim=cfg.SCALAR_DIM,
-            latent_dim=cfg.LATENT_DIM,
-            action_dim=cfg.ACTION_DIM,
+            grid_channels=self.cfg.GRID_CHANNELS,
+            scalar_dim=self.cfg.SCALAR_DIM,
+            latent_dim=self.cfg.LATENT_DIM,
+            action_dim=self.cfg.ACTION_DIM,
+            cfg=self.cfg,
         ).to(self.device)
 
         self.critic_target = copy.deepcopy(self.critic).to(self.device)
@@ -150,17 +158,17 @@ class SACAgent:
             p.requires_grad = False
 
         # Optimizers
-        self.actor_opt = optim.Adam(self.actor.parameters(), lr=cfg.ACTOR_LR, weight_decay=cfg.WEIGHT_DECAY)
-        self.critic_opt = optim.Adam(self.critic.parameters(), lr=cfg.CRITIC_LR, weight_decay=cfg.WEIGHT_DECAY)
+        self.actor_opt = optim.Adam(self.actor.parameters(), lr=self.cfg.ACTOR_LR, weight_decay=self.cfg.WEIGHT_DECAY)
+        self.critic_opt = optim.Adam(self.critic.parameters(), lr=self.cfg.CRITIC_LR, weight_decay=self.cfg.WEIGHT_DECAY)
 
         # Entropy (alpha)
-        self.auto_entropy = cfg.AUTO_ENTROPY
+        self.auto_entropy = self.cfg.AUTO_ENTROPY
         if self.auto_entropy:
-            self.target_entropy = -cfg.ACTION_DIM * cfg.TARGET_ENTROPY_SCALE
-            self.log_alpha = torch.tensor(cfg.INIT_ALPHA, dtype=torch.float32, device=self.device).log().requires_grad_(True)
-            self.alpha_opt = optim.Adam([self.log_alpha], lr=cfg.ALPHA_LR)
+            self.target_entropy = -self.cfg.ACTION_DIM * self.cfg.TARGET_ENTROPY_SCALE
+            self.log_alpha = torch.tensor(self.cfg.INIT_ALPHA, dtype=torch.float32, device=self.device).log().requires_grad_(True)
+            self.alpha_opt = optim.Adam([self.log_alpha], lr=self.cfg.ALPHA_LR)
         else:
-            self._alpha = cfg.INIT_ALPHA
+            self._alpha = self.cfg.INIT_ALPHA
 
         self.train_step = 0
         
@@ -172,8 +180,8 @@ class SACAgent:
         for p in self.bc_actor.parameters():
             p.requires_grad = False
 
-        self.bc_penalty_init = cfg.BC_PENALTY_INIT  
-        self.bc_penalty_steps = cfg.BC_PENALTY_STEPS  # Steps until weight hits 0
+        self.bc_penalty_init = self.cfg.BC_PENALTY_INIT  
+        self.bc_penalty_steps = self.cfg.BC_PENALTY_STEPS  # Steps until weight hits 0
 
         # NEW: State variables to fix TensorBoard zigzags
         self.last_actor_loss = 0.0
@@ -211,8 +219,9 @@ class SACAgent:
         One SAC update step with configurable update frequencies
         """
         self.train_step += 1
+        c = self.cfg
 
-        grid, scalars, actions, rewards, next_grid, next_scalars, dones = replay_buffer.sample(cfg.BATCH_SIZE)
+        grid, scalars, actions, rewards, next_grid, next_scalars, dones = replay_buffer.sample(c.BATCH_SIZE)
         rewards = rewards.view(-1, 1)
         dones = dones.view(-1, 1)
         
@@ -221,10 +230,10 @@ class SACAgent:
         
         # Determine which components to update this step
 
-        is_warmed_up = (self.train_step >= cfg.CRITIC_WARMUP_STEPS) or getattr(cfg, 'FORCE_SKIP_WARMUP', False)        
-        update_critic = (self.train_step % cfg.CRITIC_UPDATE_EVERY == 0)
-        update_actor = (self.train_step % cfg.ACTOR_UPDATE_EVERY == 0) and is_warmed_up
-        update_alpha = (self.train_step % cfg.ALPHA_UPDATE_EVERY == 0) and is_warmed_up
+        is_warmed_up = (self.train_step >= c.CRITIC_WARMUP_STEPS) or getattr(c, 'FORCE_SKIP_WARMUP', False)        
+        update_critic = (self.train_step % c.CRITIC_UPDATE_EVERY == 0)
+        update_actor = (self.train_step % c.ACTOR_UPDATE_EVERY == 0) and is_warmed_up
+        update_alpha = (self.train_step % c.ALPHA_UPDATE_EVERY == 0) and is_warmed_up
         
         # ---------------------- Critic update ----------------------
         critic_loss = torch.tensor(0.0)
@@ -233,13 +242,13 @@ class SACAgent:
                 next_action, next_logp, _ = self.actor.sample(next_grid, next_scalars)
                 q1_t, q2_t = self.critic_target(next_grid, next_scalars, next_action)
                 q_t = torch.min(q1_t, q2_t) - self.alpha * next_logp
-                target_q = rewards + (1.0 - dones) * cfg.GAMMA * q_t
+                target_q = rewards + (1.0 - dones) * c.GAMMA * q_t
 
             q1, q2 = self.critic(grid, scalars, actions)
             
             
 
-            if cfg.USE_HUBER_LOSS: 
+            if c.USE_HUBER_LOSS: 
                 critic1_loss = torch.nn.functional.smooth_l1_loss(q1, target_q, beta=1.0)
                 critic2_loss = torch.nn.functional.smooth_l1_loss(q2, target_q, beta=1.0)
                 critic_loss = critic1_loss + critic2_loss
@@ -295,10 +304,10 @@ class SACAgent:
             # Calculate current beta (decays linearly, but never below BC_PENALTY_FLOOR).
             # The floor is a permanent tether: with beta -> 0 the actor eventually
             # free-maximizes an imperfect critic (extrapolation exploits, stall equilibrium).
-            beta_floor = getattr(cfg, 'BC_PENALTY_FLOOR', 0.0)
+            beta_floor = getattr(c, 'BC_PENALTY_FLOOR', 0.0)
             beta = max(beta_floor, self.bc_penalty_init * (1.0 - self.train_step / self.bc_penalty_steps))
             
-            if cfg.USE_Q_NORM:
+            if c.USE_Q_NORM:
                 q_norm = torch.max(q_pi.abs().mean().detach() , torch.tensor(1.0, device=self.device))
                 normalized_rl_loss = actor_rl_loss / q_norm
                 actor_loss = normalized_rl_loss + beta * bc_mse
@@ -342,7 +351,7 @@ class SACAgent:
             # produces a CONSTANT-sign alpha gradient, which Adam integrates into exponential
             # alpha growth (0.1 -> 1.8 in the 400k run) that then poisons the TD target via
             # -alpha*logpi'. The clamp caps the damage no matter how targets are configured.
-            alpha_max = getattr(cfg, 'ALPHA_MAX', None)
+            alpha_max = getattr(c, 'ALPHA_MAX', None)
             if alpha_max is not None:
                 with torch.no_grad():
                     self.log_alpha.clamp_(max=math.log(alpha_max))
@@ -355,8 +364,8 @@ class SACAgent:
             grad_norms["alpha_grad_norm"] = self.last_alpha_grad_norm
 
         # ---------------------- Target update ----------------------
-        if update_critic and self.train_step % cfg.TARGET_UPDATE_INTERVAL == 0:
-            self.soft_update(self.critic, self.critic_target, cfg.TAU)
+        if update_critic and self.train_step % c.TARGET_UPDATE_INTERVAL == 0:
+            self.soft_update(self.critic, self.critic_target, c.TAU)
 
         return {
             "critic_loss": critic_loss.item() if isinstance(critic_loss, torch.Tensor) else critic_loss,

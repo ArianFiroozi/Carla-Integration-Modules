@@ -1,0 +1,835 @@
+{
+  "generated_at": "2026-12-16 14:04:33",
+  "git_commit": "3e41f81",
+  "exit_status": 1,
+  "environment": {
+    "python": "3.8.10",
+    "pytest": "8.3.5",
+    "numpy": "1.24.4",
+    "torch": "2.4.1+cu124",
+    "cuda_available": true
+  },
+  "cli_args": [
+    "tests\\test_networks_and_bc.py",
+    "tests\\test_sac_agent.py",
+    "tests\\test_offline_rl_and_dagger.py",
+    "--save-report",
+    "--report-name",
+    "models_and_rl_baseline",
+    "-v"
+  ],
+  "totals": {
+    "collected": 60,
+    "passed": 48,
+    "failed": 12,
+    "error": 0,
+    "skipped": 0,
+    "xfailed": 0,
+    "xpassed": 0,
+    "duration_s": 16.957
+  },
+  "tests": [
+    {
+      "nodeid": "tests/test_networks_and_bc.py::TestFeatureExtractorAndHeads::test_feature_extractor_shapes_and_gradients[5-2]",
+      "file": "tests/test_networks_and_bc.py",
+      "outcome": "passed",
+      "duration_s": 0.044472699999998255,
+      "markers": [
+        "parametrize",
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_networks_and_bc.py::TestFeatureExtractorAndHeads::test_feature_extractor_shapes_and_gradients[15-2]",
+      "file": "tests/test_networks_and_bc.py",
+      "outcome": "passed",
+      "duration_s": 0.0326803999999985,
+      "markers": [
+        "parametrize",
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_networks_and_bc.py::TestFeatureExtractorAndHeads::test_feature_extractor_shapes_and_gradients[5-0]",
+      "file": "tests/test_networks_and_bc.py",
+      "outcome": "passed",
+      "duration_s": 0.022555399999999892,
+      "markers": [
+        "parametrize",
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_networks_and_bc.py::TestFeatureExtractorAndHeads::test_feature_extractor_dropout_behavior",
+      "file": "tests/test_networks_and_bc.py",
+      "outcome": "passed",
+      "duration_s": 0.06019179999999924,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_networks_and_bc.py::TestFeatureExtractorAndHeads::test_continuous_and_gaussian_heads_shapes_clamping_and_gradients[False]",
+      "file": "tests/test_networks_and_bc.py",
+      "outcome": "passed",
+      "duration_s": 0.014076999999999451,
+      "markers": [
+        "parametrize",
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_networks_and_bc.py::TestFeatureExtractorAndHeads::test_continuous_and_gaussian_heads_shapes_clamping_and_gradients[True]",
+      "file": "tests/test_networks_and_bc.py",
+      "outcome": "passed",
+      "duration_s": 0.016974999999999518,
+      "markers": [
+        "parametrize",
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_networks_and_bc.py::TestFeatureExtractorAndHeads::test_discrete_actor_head_shapes_and_gradients",
+      "file": "tests/test_networks_and_bc.py",
+      "outcome": "passed",
+      "duration_s": 0.013629299999999844,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_networks_and_bc.py::TestFeatureExtractorAndHeads::test_gaussian_head_shared_and_decoupled_init_log_std_to_configured_bias",
+      "file": "tests/test_networks_and_bc.py",
+      "outcome": "failed",
+      "duration_s": 0.019055500000001224,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": "AssertionError: Decoupled BCGaussianContinuousHead initial log_std is input-dependent (max deviation from bias=-2.0 is 2.484113; speed_logstd/steer_logstd weights not zeroed)",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_networks_and_bc.py::TestImitationPolicyAndNLL::test_imitation_policy_discrete_and_continuous_bounds_and_gradients",
+      "file": "tests/test_networks_and_bc.py",
+      "outcome": "passed",
+      "duration_s": 0.11264670000000088,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_networks_and_bc.py::TestImitationPolicyAndNLL::test_squashed_gaussian_nll_analytical_formula_and_boundary_stability",
+      "file": "tests/test_networks_and_bc.py",
+      "outcome": "passed",
+      "duration_s": 0.008516499999999816,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_networks_and_bc.py::TestImitationPolicyAndNLL::test_squashed_gaussian_nll_integrates_to_one_over_action_interval",
+      "file": "tests/test_networks_and_bc.py",
+      "outcome": "passed",
+      "duration_s": 0.010206500000000673,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_networks_and_bc.py::TestGaussianAndDiscreteBCContracts::test_gaussian_bc_pipeline_can_represent_low_throttle_targets",
+      "file": "tests/test_networks_and_bc.py",
+      "outcome": "failed",
+      "duration_s": 2.5143521999999994,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": "AssertionError: Gaussian BC pipeline failed to represent low-throttle target [0.05, 0.0, -0.8]: MAE=0.3295 (double-squashing traps throttle/brake inside [0.5, 0.8808])",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_networks_and_bc.py::TestGaussianAndDiscreteBCContracts::test_gaussian_bc_eval_avg_std_respects_configured_std_bounds",
+      "file": "tests/test_networks_and_bc.py",
+      "outcome": "failed",
+      "duration_s": 0.018969699999997758,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": "AssertionError: Gaussian BC avg_std=1.0513 outside [MIN_STD=0.05, MAX_STD=1.0] (log_std clamped with linear std bounds instead of log bounds)",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_networks_and_bc.py::TestGaussianAndDiscreteBCContracts::test_gaussian_bc_with_weighted_loss_computes_scalar_loss",
+      "file": "tests/test_networks_and_bc.py",
+      "outcome": "failed",
+      "duration_s": 0.020501700000002288,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": "IndexError: too many indices for tensor of dimension 1",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_networks_and_bc.py::TestGaussianAndDiscreteBCContracts::test_build_bc_model_discrete_returns_discrete_actor_head",
+      "file": "tests/test_networks_and_bc.py",
+      "outcome": "failed",
+      "duration_s": 0.01078240000000008,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": "AssertionError: Expected mode='discrete', got mode='continuous'",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_networks_and_bc.py::TestGaussianAndDiscreteBCContracts::test_discrete_train_and_eval_epoch_smoke",
+      "file": "tests/test_networks_and_bc.py",
+      "outcome": "passed",
+      "duration_s": 0.03591829999999874,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_networks_and_bc.py::TestGaussianAndDiscreteBCContracts::test_compute_class_weights_inverse_frequency_and_unit_mean",
+      "file": "tests/test_networks_and_bc.py",
+      "outcome": "passed",
+      "duration_s": 0.008025899999999808,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_networks_and_bc.py::TestGaussianAndDiscreteBCContracts::test_split_dataset_deterministic_and_disjoint",
+      "file": "tests/test_networks_and_bc.py",
+      "outcome": "passed",
+      "duration_s": 0.006786600000001641,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_networks_and_bc.py::TestGaussianAndDiscreteBCContracts::test_validate_dataset_config_rejects_mode_mismatch",
+      "file": "tests/test_networks_and_bc.py",
+      "outcome": "passed",
+      "duration_s": 0.007322600000000179,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_networks_and_bc.py::TestGaussianAndDiscreteBCContracts::test_import_train_bc_has_no_rng_side_effect",
+      "file": "tests/test_networks_and_bc.py",
+      "outcome": "passed",
+      "duration_s": 4.7107235,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_networks_and_bc.py::TestContinuousBCLearningSignal::test_continuous_bc_overfits_synthetic_dataset",
+      "file": "tests/test_networks_and_bc.py",
+      "outcome": "passed",
+      "duration_s": 0.3245148000000011,
+      "markers": [
+        "integration",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_sac_agent.py::TestCriticAndActorModules::test_q_and_twin_q_critic_heads_shapes_independence_and_gradients",
+      "file": "tests/test_sac_agent.py",
+      "outcome": "passed",
+      "duration_s": 0.014305400000001356,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_sac_agent.py::TestCriticAndActorModules::test_sac_actor_rejects_invalid_bounds",
+      "file": "tests/test_sac_agent.py",
+      "outcome": "passed",
+      "duration_s": 0.009128699999999768,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_sac_agent.py::TestCriticAndActorModules::test_sac_actor_sample_bounds_determinism_reparam_grads_and_zero_dropout",
+      "file": "tests/test_sac_agent.py",
+      "outcome": "passed",
+      "duration_s": 0.03524459999999863,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_sac_agent.py::TestCriticAndActorModules::test_sac_actor_log_prob_matches_squashed_gaussian_nll",
+      "file": "tests/test_sac_agent.py",
+      "outcome": "passed",
+      "duration_s": 0.020487699999998554,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_agent_initialization_and_select_action_modes",
+      "file": "tests/test_sac_agent.py",
+      "outcome": "passed",
+      "duration_s": 0.04001660000000129,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_warmup_gating_and_update_cadences",
+      "file": "tests/test_sac_agent.py",
+      "outcome": "passed",
+      "duration_s": 0.11798650000000066,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_critic_target_soft_updates_during_warmup",
+      "file": "tests/test_sac_agent.py",
+      "outcome": "failed",
+      "duration_s": 0.09767300000000212,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": "AssertionError: SAC critic_target remained frozen at random initialization throughout critic warmup (early return at sac_agent.py skips soft_update)",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_actor_update_does_not_mutate_critic_weights",
+      "file": "tests/test_sac_agent.py",
+      "outcome": "passed",
+      "duration_s": 0.03034820000000238,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_soft_update_exact_ema_formula",
+      "file": "tests/test_sac_agent.py",
+      "outcome": "passed",
+      "duration_s": 0.008142499999999941,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_alpha_max_ceiling_and_fixed_alpha_mode",
+      "file": "tests/test_sac_agent.py",
+      "outcome": "passed",
+      "duration_s": 0.258931500000001,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_bc_penalty_linear_decay_and_floor",
+      "file": "tests/test_sac_agent.py",
+      "outcome": "passed",
+      "duration_s": 0.2259155000000046,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_loss_variants_stay_finite[True-True]",
+      "file": "tests/test_sac_agent.py",
+      "outcome": "passed",
+      "duration_s": 0.038218600000000436,
+      "markers": [
+        "parametrize",
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_loss_variants_stay_finite[True-False]",
+      "file": "tests/test_sac_agent.py",
+      "outcome": "passed",
+      "duration_s": 0.038778100000001814,
+      "markers": [
+        "parametrize",
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_loss_variants_stay_finite[False-True]",
+      "file": "tests/test_sac_agent.py",
+      "outcome": "passed",
+      "duration_s": 0.03724590000000205,
+      "markers": [
+        "parametrize",
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_loss_variants_stay_finite[False-False]",
+      "file": "tests/test_sac_agent.py",
+      "outcome": "passed",
+      "duration_s": 0.04118609999999734,
+      "markers": [
+        "parametrize",
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_terminal_done_masks_bootstrap_target",
+      "file": "tests/test_sac_agent.py",
+      "outcome": "passed",
+      "duration_s": 0.07305170000000416,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_save_load_round_trip_preserves_weights_opts_alpha_and_step",
+      "file": "tests/test_sac_agent.py",
+      "outcome": "passed",
+      "duration_s": 0.14071630000000113,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_sac_agent.py::TestRealBCCheckpointToSACHandoff::test_real_bc_checkpoint_loads_into_sac_with_eval_parity_and_refreshed_anchor",
+      "file": "tests/test_sac_agent.py",
+      "outcome": "passed",
+      "duration_s": 0.04400320000000235,
+      "markers": [
+        "dataset",
+        "usefixtures"
+      ],
+      "properties": {
+        "bc_to_sac_eval_max_abs_diff": 0.0
+      },
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_sac_agent.py::TestSACLearningSignalAndCUDA::test_sac_critic_converges_on_constant_terminal_reward",
+      "file": "tests/test_sac_agent.py",
+      "outcome": "passed",
+      "duration_s": 0.41803099999999915,
+      "markers": [
+        "integration",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_sac_agent.py::TestSACLearningSignalAndCUDA::test_sac_actor_moves_toward_higher_q_actions",
+      "file": "tests/test_sac_agent.py",
+      "outcome": "passed",
+      "duration_s": 0.33871160000000344,
+      "markers": [
+        "integration",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_sac_agent.py::TestSACLearningSignalAndCUDA::test_sac_cuda_update_and_cross_device_checkpoint_roundtrip",
+      "file": "tests/test_sac_agent.py",
+      "outcome": "passed",
+      "duration_s": 1.0267760999999993,
+      "markers": [
+        "integration",
+        "skipif",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_offline_rl_and_dagger.py::TestAWACAgentContracts::test_awac_nll_parity_and_outlier_clamping",
+      "file": "tests/test_offline_rl_and_dagger.py",
+      "outcome": "passed",
+      "duration_s": 0.0039521000000029005,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_offline_rl_and_dagger.py::TestAWACAgentContracts::test_awac_update_warmup_gating_and_save_load_roundtrip",
+      "file": "tests/test_offline_rl_and_dagger.py",
+      "outcome": "passed",
+      "duration_s": 0.1335593000000017,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_offline_rl_and_dagger.py::TestAWACAgentContracts::test_awac_critic_target_soft_updates_during_warmup",
+      "file": "tests/test_offline_rl_and_dagger.py",
+      "outcome": "failed",
+      "duration_s": 0.09944920000000224,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": "AssertionError: AWAC critic_target remained frozen at random initialization throughout critic warmup (early return at awac_agent.py skips soft_update)",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_offline_rl_and_dagger.py::TestAWACAgentContracts::test_awac_online_actor_and_critic_have_zero_dropout_in_train_mode",
+      "file": "tests/test_offline_rl_and_dagger.py",
+      "outcome": "failed",
+      "duration_s": 0.027238999999998015,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": "AssertionError: AWACActor exhibits stochastic dropout noise in .train() mode (expected dropout=0.0)",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_offline_rl_and_dagger.py::TestAWACAgentContracts::test_awac_critic_target_is_deterministic_eval_mode",
+      "file": "tests/test_offline_rl_and_dagger.py",
+      "outcome": "failed",
+      "duration_s": 0.01716090000000392,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": "AssertionError: AWACAgent.critic_target is in .train() mode instead of .eval()",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_offline_rl_and_dagger.py::TestAWACRealBCHandoff::test_real_bc_checkpoint_loads_into_awac_with_eval_parity",
+      "file": "tests/test_offline_rl_and_dagger.py",
+      "outcome": "passed",
+      "duration_s": 0.036530100000003785,
+      "markers": [
+        "dataset",
+        "usefixtures"
+      ],
+      "properties": {
+        "bc_to_awac_eval_max_abs_diff": 0.0
+      },
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_offline_rl_and_dagger.py::TestIQLAgentAndBufferContracts::test_expectile_loss_symmetry_and_asymmetry",
+      "file": "tests/test_offline_rl_and_dagger.py",
+      "outcome": "passed",
+      "duration_s": 0.004071899999999573,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_offline_rl_and_dagger.py::TestIQLAgentAndBufferContracts::test_iql_update_target_soft_update_save_and_dual_config_injection",
+      "file": "tests/test_offline_rl_and_dagger.py",
+      "outcome": "passed",
+      "duration_s": 0.08191899999999919,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_offline_rl_and_dagger.py::TestIQLAgentAndBufferContracts::test_iql_value_target_computation_is_deterministic",
+      "file": "tests/test_offline_rl_and_dagger.py",
+      "outcome": "failed",
+      "duration_s": 0.06900620000000046,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": "AssertionError: IQL Bellman target next_v is stochastic across RNG seeds (max_diff=0.00402; IQLValueNet runs dropout=0.2 in .train() mode during no_grad target computation)",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_offline_rl_and_dagger.py::TestIQLAgentAndBufferContracts::test_iql_populate_buffer_retains_terminal_crash_and_preserves_timeout_bootstrap",
+      "file": "tests/test_offline_rl_and_dagger.py",
+      "outcome": "failed",
+      "duration_s": 0.13320290000000057,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": "AssertionError: train_iql.populate_buffer dropped terminal crash frame t=T-1 (loaded 11/12 transitions, done_count=0, min_reward=1.00; expected done_count=1, min_reward=-10.0)",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_offline_rl_and_dagger.py::TestIQLDatasetContracts::test_iql_configured_data_dir_actions_match_agent_action_dim",
+      "file": "tests/test_offline_rl_and_dagger.py",
+      "outcome": "failed",
+      "duration_s": 0.006110999999997091,
+      "markers": [
+        "dataset",
+        "usefixtures"
+      ],
+      "properties": {
+        "iql_data_dir": "C:\\carla\\Carla-Integration-Modules\\imitation\\data\\demos\\map1_30car",
+        "iql_sample_file": "map1_20260422_172747_ep0000.npz",
+        "iql_sample_action_shape": "(2000, 2)",
+        "iql_sample_action_dtype": "int64"
+      },
+      "failure_message": "AssertionError: offline_rl_config.SAVE_DIR (C:\\carla\\Carla-Integration-Modules\\imitation\\data\\demos\\map1_30car) stores actions with shape=(2000, 2), dtype=int64 (discrete manual controls) which is incompatible with IQLAgent's continuous ACTION_DIM=3 (float32) and crashes SACCritic on first update",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_offline_rl_and_dagger.py::TestIQLDatasetContracts::test_real_bc_checkpoint_loads_into_iql_with_eval_parity",
+      "file": "tests/test_offline_rl_and_dagger.py",
+      "outcome": "passed",
+      "duration_s": 0.033225699999999136,
+      "markers": [
+        "dataset",
+        "usefixtures"
+      ],
+      "properties": {
+        "bc_to_iql_eval_max_abs_diff": 0.0
+      },
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_offline_rl_and_dagger.py::TestIQLExpectileConvergence::test_iql_value_net_converges_to_analytical_0_7_expectile",
+      "file": "tests/test_offline_rl_and_dagger.py",
+      "outcome": "passed",
+      "duration_s": 0.6869685000000025,
+      "markers": [
+        "integration",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_offline_rl_and_dagger.py::TestImitationControllerOffline::test_imitation_controller_loads_real_bc_checkpoint_and_action_modes",
+      "file": "tests/test_offline_rl_and_dagger.py",
+      "outcome": "passed",
+      "duration_s": 0.05191879999999571,
+      "markers": [
+        "dataset",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_offline_rl_and_dagger.py::TestEnsembleDAggerImportSafety::test_import_train_interactive_dagger_has_no_fs_or_rng_side_effects",
+      "file": "tests/test_offline_rl_and_dagger.py",
+      "outcome": "passed",
+      "duration_s": 4.149489300000003,
+      "markers": [
+        "unit",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_offline_rl_and_dagger.py::TestEnsembleDAggerOffline::test_ensemble_dagger_init_predict_warmup_save_load_and_dump",
+      "file": "tests/test_offline_rl_and_dagger.py",
+      "outcome": "passed",
+      "duration_s": 0.14386410000000538,
+      "markers": [
+        "integration",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_offline_rl_and_dagger.py::TestEnsembleDAggerOffline::test_dagger_export_for_sac_loads_into_sac_agent_with_eval_parity",
+      "file": "tests/test_offline_rl_and_dagger.py",
+      "outcome": "passed",
+      "duration_s": 0.06259040000000127,
+      "markers": [
+        "integration",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_offline_rl_and_dagger.py::TestOfflineRLCUDA::test_awac_and_iql_cuda_update_smoke",
+      "file": "tests/test_offline_rl_and_dagger.py",
+      "outcome": "passed",
+      "duration_s": 0.14876589999999723,
+      "markers": [
+        "integration",
+        "skipif",
+        "usefixtures"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    }
+  ]
+}

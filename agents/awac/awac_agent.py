@@ -6,6 +6,7 @@ import torch.nn.functional as F
 from torch.distributions import Normal
 
 from config import awac_config as cfg
+_default_cfg = cfg
 from networks.feature_extractor import FeatureExtractor
 from networks.actor_heads import BCGaussianContinuousHead
 from networks.critic_heads import TwinQCriticHead
@@ -34,24 +35,27 @@ class AWACActor(nn.Module):
         log_std_max=2,
         action_low=None,
         action_high=None,
+        cfg=None,
     ):
         super().__init__()
+        c = cfg if cfg is not None else _default_cfg
         self.feature_extractor = FeatureExtractor(
             grid_channels=grid_channels,
             scalar_dim=scalar_dim,
             latent_dim=latent_dim,
-            cnn_channels=cfg.CNN_CHANNELS,
-            kernel_sizes=cfg.KERNEL_SIZES,
-            n_mlp_layers=cfg.SCALAR_N_MLP_LAYERS,
-            mlp_hidden_size=cfg.SCALAR_MLP_HIDDEN_SIZE
+            cnn_channels=getattr(c, "CNN_CHANNELS", _default_cfg.CNN_CHANNELS),
+            kernel_sizes=getattr(c, "KERNEL_SIZES", _default_cfg.KERNEL_SIZES),
+            n_mlp_layers=getattr(c, "SCALAR_N_MLP_LAYERS", _default_cfg.SCALAR_N_MLP_LAYERS),
+            mlp_hidden_size=getattr(c, "SCALAR_MLP_HIDDEN_SIZE", _default_cfg.SCALAR_MLP_HIDDEN_SIZE),
         )
         self.head = BCGaussianContinuousHead(
             latent_dim=latent_dim,
             action_dim=action_dim,
             log_std_min=log_std_min,
             log_std_max=log_std_max,
-            n_mlp_layers=cfg.HEAD_N_MLP_LAYERS,
-            mlp_hidden_size=cfg.HEAD_MLP_HIDDEN_SIZE
+            n_mlp_layers=getattr(c, "HEAD_N_MLP_LAYERS", _default_cfg.HEAD_N_MLP_LAYERS),
+            mlp_hidden_size=getattr(c, "HEAD_MLP_HIDDEN_SIZE", _default_cfg.HEAD_MLP_HIDDEN_SIZE),
+            log_std_init_bias=getattr(c, "LOG_STD_INIT_BIAS", None),
         )
 
         if action_low is None: action_low = [-1.0] * action_dim
@@ -94,16 +98,17 @@ class AWACActor(nn.Module):
 
 class AWACCritic(nn.Module):
     """Critic = FeatureExtractor + TwinQHead"""
-    def __init__(self, grid_channels=5, scalar_dim=8, latent_dim=128, action_dim=3):
+    def __init__(self, grid_channels=5, scalar_dim=8, latent_dim=128, action_dim=3, cfg=None):
         super().__init__()
+        c = cfg if cfg is not None else _default_cfg
         self.feature_extractor = FeatureExtractor(
             grid_channels=grid_channels,
             scalar_dim=scalar_dim,
             latent_dim=latent_dim,
-            cnn_channels=cfg.CNN_CHANNELS,
-            kernel_sizes=cfg.KERNEL_SIZES,
-            n_mlp_layers=cfg.SCALAR_N_MLP_LAYERS,
-            mlp_hidden_size=cfg.SCALAR_MLP_HIDDEN_SIZE
+            cnn_channels=getattr(c, "CNN_CHANNELS", _default_cfg.CNN_CHANNELS),
+            kernel_sizes=getattr(c, "KERNEL_SIZES", _default_cfg.KERNEL_SIZES),
+            n_mlp_layers=getattr(c, "SCALAR_N_MLP_LAYERS", _default_cfg.SCALAR_N_MLP_LAYERS),
+            mlp_hidden_size=getattr(c, "SCALAR_MLP_HIDDEN_SIZE", _default_cfg.SCALAR_MLP_HIDDEN_SIZE),
         )   
         self.head = TwinQCriticHead(latent_dim=latent_dim, action_dim=action_dim)
 
@@ -114,27 +119,30 @@ class AWACCritic(nn.Module):
 
 
 class AWACAgent:
-    def __init__(self, device=None):
+    def __init__(self, device=None, cfg=None):
+        self.cfg = cfg if cfg is not None else _default_cfg
         self.device = device or (torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu"))
 
         # Actor
         self.actor = AWACActor(
-            grid_channels=cfg.GRID_CHANNELS,
-            scalar_dim=cfg.SCALAR_DIM,
-            latent_dim=cfg.LATENT_DIM,
-            action_dim=cfg.ACTION_DIM,
-            log_std_min=cfg.LOG_STD_MIN,
-            log_std_max=cfg.LOG_STD_MAX,
-            action_low=cfg.ACTION_LOW,
-            action_high=cfg.ACTION_HIGH,
+            grid_channels=self.cfg.GRID_CHANNELS,
+            scalar_dim=self.cfg.SCALAR_DIM,
+            latent_dim=self.cfg.LATENT_DIM,
+            action_dim=self.cfg.ACTION_DIM,
+            log_std_min=self.cfg.LOG_STD_MIN,
+            log_std_max=self.cfg.LOG_STD_MAX,
+            action_low=self.cfg.ACTION_LOW,
+            action_high=self.cfg.ACTION_HIGH,
+            cfg=self.cfg,
         ).to(self.device)
 
         # Critic + target
         self.critic = AWACCritic(
-            grid_channels=cfg.GRID_CHANNELS,
-            scalar_dim=cfg.SCALAR_DIM,
-            latent_dim=cfg.LATENT_DIM,
-            action_dim=cfg.ACTION_DIM,
+            grid_channels=self.cfg.GRID_CHANNELS,
+            scalar_dim=self.cfg.SCALAR_DIM,
+            latent_dim=self.cfg.LATENT_DIM,
+            action_dim=self.cfg.ACTION_DIM,
+            cfg=self.cfg,
         ).to(self.device)
 
         self.critic_target = copy.deepcopy(self.critic).to(self.device)
@@ -142,8 +150,8 @@ class AWACAgent:
             p.requires_grad = False
 
         # Optimizers
-        self.actor_opt = optim.Adam(self.actor.parameters(), lr=cfg.ACTOR_LR, weight_decay=getattr(cfg, "WEIGHT_DECAY", 1e-5))
-        self.critic_opt = optim.Adam(self.critic.parameters(), lr=cfg.CRITIC_LR)
+        self.actor_opt = optim.Adam(self.actor.parameters(), lr=self.cfg.ACTOR_LR, weight_decay=getattr(self.cfg, "WEIGHT_DECAY", 1e-5))
+        self.critic_opt = optim.Adam(self.critic.parameters(), lr=self.cfg.CRITIC_LR)
 
         self.train_step = 0
         
@@ -165,16 +173,17 @@ class AWACAgent:
 
     def update(self, replay_buffer):
         self.train_step += 1
+        c = self.cfg
         
         # In AWAC, actions drawn from buffer are treated as the "expert" behavior
-        grid, scalars, actions_exp, rewards, next_grid, next_scalars, dones = replay_buffer.sample(cfg.BATCH_SIZE)
+        grid, scalars, actions_exp, rewards, next_grid, next_scalars, dones = replay_buffer.sample(c.BATCH_SIZE)
         rewards = rewards.view(-1, 1)
         dones = dones.view(-1, 1)
         
         grad_norms = {}
-        is_warmed_up = (self.train_step >= cfg.CRITIC_WARMUP_STEPS)
-        update_critic = (self.train_step % getattr(cfg, "CRITIC_UPDATE_EVERY", 1) == 0)
-        update_actor = (self.train_step % getattr(cfg, "ACTOR_UPDATE_EVERY", 1) == 0) and is_warmed_up
+        is_warmed_up = (self.train_step >= c.CRITIC_WARMUP_STEPS)
+        update_critic = (self.train_step % getattr(c, "CRITIC_UPDATE_EVERY", 1) == 0)
+        update_actor = (self.train_step % getattr(c, "ACTOR_UPDATE_EVERY", 1) == 0) and is_warmed_up
 
         # =========================================================
         # 1. CRITIC UPDATE
@@ -185,11 +194,11 @@ class AWACAgent:
                 next_action, _, _ = self.actor.sample(next_grid, next_scalars)
                 q1_t, q2_t = self.critic_target(next_grid, next_scalars, next_action)
                 q_t = torch.min(q1_t, q2_t)  # Standard AWAC target uses no alpha
-                target_q = rewards + (1.0 - dones) * cfg.GAMMA * q_t
+                target_q = rewards + (1.0 - dones) * c.GAMMA * q_t
 
             q1, q2 = self.critic(grid, scalars, actions_exp)
             
-            if getattr(cfg, "USE_HUBER_LOSS", True):
+            if getattr(c, "USE_HUBER_LOSS", True):
                 critic1_loss = F.smooth_l1_loss(q1, target_q, beta=1.0)
                 critic2_loss = F.smooth_l1_loss(q2, target_q, beta=1.0)
                 critic_loss = critic1_loss + critic2_loss
@@ -222,7 +231,7 @@ class AWACAgent:
         # =========================================================
         if update_actor:
             with torch.no_grad():
-                num_samples = getattr(cfg, "AWAC_NUM_SAMPLES", 4)
+                num_samples = getattr(c, "AWAC_NUM_SAMPLES", 4)
                 v_pis = []
                 # Estimate V(s) by sampling multiple actions from current policy
                 for _ in range(num_samples):
@@ -239,7 +248,7 @@ class AWACAgent:
                 # Calculate Advantage: A(s, a_exp) = Q(s, a_exp) - V(s)
                 adv = q_exp - v_pi
                 
-                awac_lambda = getattr(cfg, "AWAC_LAMBDA", 2.0)
+                awac_lambda = getattr(c, "AWAC_LAMBDA", 2.0)
                 scaled_adv = adv / awac_lambda
                 
                 # directly to prevent exp() overflow. exp(3.0) is roughly 20.0.
@@ -273,8 +282,8 @@ class AWACAgent:
         # =========================================================
         # 3. TARGET NETWORK UPDATE
         # =========================================================
-        if update_critic and self.train_step % cfg.TARGET_UPDATE_INTERVAL == 0:
-            self.soft_update(self.critic, self.critic_target, cfg.TAU)
+        if update_critic and self.train_step % c.TARGET_UPDATE_INTERVAL == 0:
+            self.soft_update(self.critic, self.critic_target, c.TAU)
 
         return {
             "critic_loss": critic_loss.item() if isinstance(critic_loss, torch.Tensor) else critic_loss,
