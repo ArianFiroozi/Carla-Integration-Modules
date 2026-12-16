@@ -1,0 +1,656 @@
+{
+  "generated_at": "2026-12-14T20:58:39",
+  "eval_dir": "experiments\\rl\\sac\\2026-11-05_08-39-08_Mani\\eval\\2026-11-06_15-12-57",
+  "experiment": "2026-11-05_08-39-08_Mani",
+  "algorithm": "sac",
+  "model_path": "experiments\\rl\\sac\\2026-11-05_08-39-08_Mani\\models\\best_model.pt",
+  "git_commit": null,
+  "telemetry_mode": "legacy",
+  "target_speed_ms": 6.0,
+  "kpis": {
+    "episodes": 30,
+    "survived": 9,
+    "policy_crashes": 19,
+    "spawn_artifacts": 2,
+    "survival_rate_raw": 0.3,
+    "survival_rate_excl_spawns": 0.321,
+    "return_mean": 1210.1,
+    "return_std": 858.12,
+    "return_min": -10.03,
+    "return_max": 2397.19,
+    "length_mean": 1170.0,
+    "raw_videos_total_mb": 309.11
+  },
+  "cluster_counts": {
+    "low_speed_static": 12,
+    "survived": 9,
+    "spawn_artifact": 2,
+    "high_speed_static": 4,
+    "vehicle_front": 2,
+    "off_map_fall": 1
+  },
+  "hotspots": [
+    {
+      "center_x": -25.1,
+      "center_y": 74.1,
+      "count": 2,
+      "episodes": [
+        5,
+        7
+      ],
+      "clusters": {
+        "high_speed_static": 2
+      }
+    },
+    {
+      "center_x": 54.1,
+      "center_y": 17.1,
+      "count": 2,
+      "episodes": [
+        11,
+        19
+      ],
+      "clusters": {
+        "low_speed_static": 1,
+        "vehicle_front": 1
+      }
+    },
+    {
+      "center_x": 124.1,
+      "center_y": 44.1,
+      "count": 2,
+      "episodes": [
+        15,
+        23
+      ],
+      "clusters": {
+        "low_speed_static": 2
+      }
+    },
+    {
+      "center_x": 104.9,
+      "center_y": -5.3,
+      "count": 2,
+      "episodes": [
+        22,
+        28
+      ],
+      "clusters": {
+        "low_speed_static": 1,
+        "high_speed_static": 1
+      }
+    }
+  ],
+  "low_return_survivors": [
+    2
+  ],
+  "artifacts": {
+    "report_md": "report.md",
+    "map_heatmap": "map_heatmap.png",
+    "cards": {
+      "1": "cards/ep_001_crash.jpg",
+      "5": "cards/ep_005_crash.jpg",
+      "6": "cards/ep_006_crash.jpg",
+      "7": "cards/ep_007_crash.jpg",
+      "8": "cards/ep_008_crash.jpg",
+      "10": "cards/ep_010_crash.jpg",
+      "11": "cards/ep_011_crash.jpg",
+      "12": "cards/ep_012_crash.jpg",
+      "13": "cards/ep_013_crash.jpg",
+      "15": "cards/ep_015_crash.jpg",
+      "19": "cards/ep_019_crash.jpg",
+      "21": "cards/ep_021_crash.jpg",
+      "22": "cards/ep_022_crash.jpg",
+      "23": "cards/ep_023_crash.jpg",
+      "25": "cards/ep_025_crash.jpg",
+      "26": "cards/ep_026_crash.jpg",
+      "27": "cards/ep_027_crash.jpg",
+      "28": "cards/ep_028_crash.jpg",
+      "30": "cards/ep_030_crash.jpg",
+      "2": "cards/ep_002_low_return.jpg"
+    },
+    "crash_reel": {
+      "path": "crash_reel.mp4",
+      "size_mb": 2.89
+    },
+    "baseline_reel": {
+      "path": "baseline_reel.mp4",
+      "size_mb": 1.63
+    }
+  },
+  "episodes": [
+    {
+      "ep_num": 1,
+      "return": 1011.43,
+      "mean_reward": 0.8478,
+      "length": 1193,
+      "end_reason": "terminated",
+      "cluster": "low_speed_static",
+      "is_spawn_artifact": false,
+      "collision": {
+        "verdict": "at_fault_static",
+        "other_type": "static.unknown",
+        "impact_lon_m": -115.48,
+        "ego_speed_ms": 3.3,
+        "loc_x": 245.3,
+        "loc_y": 7.0
+      },
+      "telemetry_summary": {},
+      "card": "cards/ep_001_crash.jpg",
+      "video_mb": 11.48
+    },
+    {
+      "ep_num": 2,
+      "return": 1616.13,
+      "mean_reward": 0.8081,
+      "length": 2000,
+      "end_reason": "truncated",
+      "cluster": "survived",
+      "is_spawn_artifact": false,
+      "collision": null,
+      "telemetry_summary": {},
+      "card": "cards/ep_002_low_return.jpg",
+      "video_mb": 15.38
+    },
+    {
+      "ep_num": 3,
+      "return": 2336.92,
+      "mean_reward": 1.1685,
+      "length": 2000,
+      "end_reason": "truncated",
+      "cluster": "survived",
+      "is_spawn_artifact": false,
+      "collision": null,
+      "telemetry_summary": {},
+      "card": null,
+      "video_mb": 20.69
+    },
+    {
+      "ep_num": 4,
+      "return": -7.07,
+      "mean_reward": -0.6431,
+      "length": 11,
+      "end_reason": "terminated",
+      "cluster": "spawn_artifact",
+      "is_spawn_artifact": true,
+      "collision": {
+        "verdict": "at_fault_front",
+        "other_type": "vehicle.tesla.cybertruck",
+        "impact_lon_m": 2.54,
+        "ego_speed_ms": 0.2,
+        "loc_x": 3.9,
+        "loc_y": -34.4
+      },
+      "telemetry_summary": {},
+      "card": null,
+      "video_mb": 0.28
+    },
+    {
+      "ep_num": 5,
+      "return": 798.62,
+      "mean_reward": 1.1232,
+      "length": 711,
+      "end_reason": "terminated",
+      "cluster": "high_speed_static",
+      "is_spawn_artifact": false,
+      "collision": {
+        "verdict": "at_fault_static",
+        "other_type": "static.unknown",
+        "impact_lon_m": -20.25,
+        "ego_speed_ms": 10.44,
+        "loc_x": -30.6,
+        "loc_y": 73.7
+      },
+      "telemetry_summary": {},
+      "card": "cards/ep_005_crash.jpg",
+      "video_mb": 6.46
+    },
+    {
+      "ep_num": 6,
+      "return": 124.59,
+      "mean_reward": 0.9028,
+      "length": 138,
+      "end_reason": "terminated",
+      "cluster": "low_speed_static",
+      "is_spawn_artifact": false,
+      "collision": {
+        "verdict": "at_fault_static",
+        "other_type": "static.unknown",
+        "impact_lon_m": 45.02,
+        "ego_speed_ms": 5.85,
+        "loc_x": -50.4,
+        "loc_y": -44.3
+      },
+      "telemetry_summary": {},
+      "card": "cards/ep_006_crash.jpg",
+      "video_mb": 0.94
+    },
+    {
+      "ep_num": 7,
+      "return": 597.93,
+      "mean_reward": 0.9598,
+      "length": 623,
+      "end_reason": "terminated",
+      "cluster": "high_speed_static",
+      "is_spawn_artifact": false,
+      "collision": {
+        "verdict": "at_fault_static",
+        "other_type": "static.unknown",
+        "impact_lon_m": 15.5,
+        "ego_speed_ms": 11.61,
+        "loc_x": -19.6,
+        "loc_y": 74.4
+      },
+      "telemetry_summary": {},
+      "card": "cards/ep_007_crash.jpg",
+      "video_mb": 5.29
+    },
+    {
+      "ep_num": 8,
+      "return": 1267.21,
+      "mean_reward": 0.8956,
+      "length": 1415,
+      "end_reason": "terminated",
+      "cluster": "vehicle_front",
+      "is_spawn_artifact": false,
+      "collision": {
+        "verdict": "at_fault_front",
+        "other_type": "vehicle.carlamotors.carlacola",
+        "impact_lon_m": 2.37,
+        "ego_speed_ms": 5.06,
+        "loc_x": 4.2,
+        "loc_y": -34.0
+      },
+      "telemetry_summary": {},
+      "card": "cards/ep_008_crash.jpg",
+      "video_mb": 12.76
+    },
+    {
+      "ep_num": 9,
+      "return": 2397.19,
+      "mean_reward": 1.1986,
+      "length": 2000,
+      "end_reason": "truncated",
+      "cluster": "survived",
+      "is_spawn_artifact": false,
+      "collision": null,
+      "telemetry_summary": {},
+      "card": null,
+      "video_mb": 14.9
+    },
+    {
+      "ep_num": 10,
+      "return": 1381.84,
+      "mean_reward": 1.0006,
+      "length": 1381,
+      "end_reason": "terminated",
+      "cluster": "low_speed_static",
+      "is_spawn_artifact": false,
+      "collision": {
+        "verdict": "at_fault_static",
+        "other_type": "static.unknown",
+        "impact_lon_m": 26.93,
+        "ego_speed_ms": 6.77,
+        "loc_x": -77.0,
+        "loc_y": -35.2
+      },
+      "telemetry_summary": {},
+      "card": "cards/ep_010_crash.jpg",
+      "video_mb": 11.26
+    },
+    {
+      "ep_num": 11,
+      "return": 2029.25,
+      "mean_reward": 1.1368,
+      "length": 1785,
+      "end_reason": "terminated",
+      "cluster": "low_speed_static",
+      "is_spawn_artifact": false,
+      "collision": {
+        "verdict": "at_fault_static",
+        "other_type": "static.unknown",
+        "impact_lon_m": -61.86,
+        "ego_speed_ms": 7.78,
+        "loc_x": 59.7,
+        "loc_y": 18.4
+      },
+      "telemetry_summary": {},
+      "card": "cards/ep_011_crash.jpg",
+      "video_mb": 15.0
+    },
+    {
+      "ep_num": 12,
+      "return": 67.33,
+      "mean_reward": 0.0828,
+      "length": 813,
+      "end_reason": "terminated",
+      "cluster": "low_speed_static",
+      "is_spawn_artifact": false,
+      "collision": {
+        "verdict": "at_fault_static",
+        "other_type": "static.unknown",
+        "impact_lon_m": 28.73,
+        "ego_speed_ms": 3.03,
+        "loc_x": -93.8,
+        "loc_y": -31.3
+      },
+      "telemetry_summary": {},
+      "card": "cards/ep_012_crash.jpg",
+      "video_mb": 5.97
+    },
+    {
+      "ep_num": 13,
+      "return": 1068.86,
+      "mean_reward": 1.1335,
+      "length": 943,
+      "end_reason": "terminated",
+      "cluster": "off_map_fall",
+      "is_spawn_artifact": false,
+      "collision": {
+        "verdict": "unknown",
+        "other_type": "off_map_fall"
+      },
+      "telemetry_summary": {},
+      "card": "cards/ep_013_crash.jpg",
+      "video_mb": 11.35
+    },
+    {
+      "ep_num": 14,
+      "return": 2113.57,
+      "mean_reward": 1.0568,
+      "length": 2000,
+      "end_reason": "truncated",
+      "cluster": "survived",
+      "is_spawn_artifact": false,
+      "collision": null,
+      "telemetry_summary": {},
+      "card": null,
+      "video_mb": 16.2
+    },
+    {
+      "ep_num": 15,
+      "return": 222.56,
+      "mean_reward": 1.0256,
+      "length": 217,
+      "end_reason": "terminated",
+      "cluster": "low_speed_static",
+      "is_spawn_artifact": false,
+      "collision": {
+        "verdict": "at_fault_static",
+        "other_type": "static.unknown",
+        "impact_lon_m": 113.9,
+        "ego_speed_ms": 6.38,
+        "loc_x": 125.0,
+        "loc_y": 43.4
+      },
+      "telemetry_summary": {},
+      "card": "cards/ep_015_crash.jpg",
+      "video_mb": 1.5
+    },
+    {
+      "ep_num": 16,
+      "return": 2149.95,
+      "mean_reward": 1.075,
+      "length": 2000,
+      "end_reason": "truncated",
+      "cluster": "survived",
+      "is_spawn_artifact": false,
+      "collision": null,
+      "telemetry_summary": {},
+      "card": null,
+      "video_mb": 17.67
+    },
+    {
+      "ep_num": 17,
+      "return": 2202.85,
+      "mean_reward": 1.1014,
+      "length": 2000,
+      "end_reason": "truncated",
+      "cluster": "survived",
+      "is_spawn_artifact": false,
+      "collision": null,
+      "telemetry_summary": {},
+      "card": null,
+      "video_mb": 19.37
+    },
+    {
+      "ep_num": 18,
+      "return": 2344.82,
+      "mean_reward": 1.1724,
+      "length": 2000,
+      "end_reason": "truncated",
+      "cluster": "survived",
+      "is_spawn_artifact": false,
+      "collision": null,
+      "telemetry_summary": {},
+      "card": null,
+      "video_mb": 16.48
+    },
+    {
+      "ep_num": 19,
+      "return": 593.75,
+      "mean_reward": 1.0417,
+      "length": 570,
+      "end_reason": "terminated",
+      "cluster": "vehicle_front",
+      "is_spawn_artifact": false,
+      "collision": {
+        "verdict": "at_fault_front",
+        "other_type": "vehicle.seat.leon",
+        "impact_lon_m": 4.44,
+        "ego_speed_ms": 5.62,
+        "loc_x": 48.5,
+        "loc_y": 15.8
+      },
+      "telemetry_summary": {},
+      "card": "cards/ep_019_crash.jpg",
+      "video_mb": 6.39
+    },
+    {
+      "ep_num": 20,
+      "return": 2146.45,
+      "mean_reward": 1.0732,
+      "length": 2000,
+      "end_reason": "truncated",
+      "cluster": "survived",
+      "is_spawn_artifact": false,
+      "collision": null,
+      "telemetry_summary": {},
+      "card": null,
+      "video_mb": 17.87
+    },
+    {
+      "ep_num": 21,
+      "return": 701.92,
+      "mean_reward": 0.9762,
+      "length": 719,
+      "end_reason": "terminated",
+      "cluster": "high_speed_static",
+      "is_spawn_artifact": false,
+      "collision": {
+        "verdict": "at_fault_static",
+        "other_type": "static.unknown",
+        "impact_lon_m": -12.67,
+        "ego_speed_ms": 9.63,
+        "loc_x": 11.9,
+        "loc_y": 6.7
+      },
+      "telemetry_summary": {},
+      "card": "cards/ep_021_crash.jpg",
+      "video_mb": 5.75
+    },
+    {
+      "ep_num": 22,
+      "return": 1323.39,
+      "mean_reward": 1.0079,
+      "length": 1313,
+      "end_reason": "terminated",
+      "cluster": "low_speed_static",
+      "is_spawn_artifact": false,
+      "collision": {
+        "verdict": "at_fault_static",
+        "other_type": "static.unknown",
+        "impact_lon_m": -82.32,
+        "ego_speed_ms": 5.83,
+        "loc_x": 105.3,
+        "loc_y": -6.9
+      },
+      "telemetry_summary": {},
+      "card": "cards/ep_022_crash.jpg",
+      "video_mb": 12.81
+    },
+    {
+      "ep_num": 23,
+      "return": 1865.33,
+      "mean_reward": 1.1564,
+      "length": 1613,
+      "end_reason": "terminated",
+      "cluster": "low_speed_static",
+      "is_spawn_artifact": false,
+      "collision": {
+        "verdict": "at_fault_static",
+        "other_type": "static.unknown",
+        "impact_lon_m": 100.11,
+        "ego_speed_ms": 6.17,
+        "loc_x": 123.2,
+        "loc_y": 44.9
+      },
+      "telemetry_summary": {},
+      "card": "cards/ep_023_crash.jpg",
+      "video_mb": 13.89
+    },
+    {
+      "ep_num": 24,
+      "return": 2394.87,
+      "mean_reward": 1.1974,
+      "length": 2000,
+      "end_reason": "truncated",
+      "cluster": "survived",
+      "is_spawn_artifact": false,
+      "collision": null,
+      "telemetry_summary": {},
+      "card": null,
+      "video_mb": 18.3
+    },
+    {
+      "ep_num": 25,
+      "return": 85.64,
+      "mean_reward": 0.7137,
+      "length": 120,
+      "end_reason": "terminated",
+      "cluster": "low_speed_static",
+      "is_spawn_artifact": false,
+      "collision": {
+        "verdict": "at_fault_static",
+        "other_type": "static.unknown",
+        "impact_lon_m": 39.01,
+        "ego_speed_ms": 5.33,
+        "loc_x": -28.2,
+        "loc_y": -42.3
+      },
+      "telemetry_summary": {},
+      "card": "cards/ep_025_crash.jpg",
+      "video_mb": 0.84
+    },
+    {
+      "ep_num": 26,
+      "return": 124.47,
+      "mean_reward": 0.3516,
+      "length": 354,
+      "end_reason": "terminated",
+      "cluster": "low_speed_static",
+      "is_spawn_artifact": false,
+      "collision": {
+        "verdict": "at_fault_static",
+        "other_type": "static.unknown",
+        "impact_lon_m": 9.48,
+        "ego_speed_ms": 2.9,
+        "loc_x": 12.9,
+        "loc_y": -13.2
+      },
+      "telemetry_summary": {},
+      "card": "cards/ep_026_crash.jpg",
+      "video_mb": 3.1
+    },
+    {
+      "ep_num": 27,
+      "return": 76.67,
+      "mean_reward": 0.4259,
+      "length": 180,
+      "end_reason": "terminated",
+      "cluster": "low_speed_static",
+      "is_spawn_artifact": false,
+      "collision": {
+        "verdict": "at_fault_static",
+        "other_type": "static.unknown",
+        "impact_lon_m": 147.91,
+        "ego_speed_ms": 1.84,
+        "loc_x": 220.7,
+        "loc_y": 67.7
+      },
+      "telemetry_summary": {},
+      "card": "cards/ep_027_crash.jpg",
+      "video_mb": 1.11
+    },
+    {
+      "ep_num": 28,
+      "return": 1841.74,
+      "mean_reward": 1.1432,
+      "length": 1611,
+      "end_reason": "terminated",
+      "cluster": "high_speed_static",
+      "is_spawn_artifact": false,
+      "collision": {
+        "verdict": "at_fault_static",
+        "other_type": "static.unknown",
+        "impact_lon_m": -87.03,
+        "ego_speed_ms": 8.31,
+        "loc_x": 104.5,
+        "loc_y": -3.7
+      },
+      "telemetry_summary": {},
+      "card": "cards/ep_028_crash.jpg",
+      "video_mb": 15.46
+    },
+    {
+      "ep_num": 29,
+      "return": -10.03,
+      "mean_reward": -5.0143,
+      "length": 2,
+      "end_reason": "terminated",
+      "cluster": "spawn_artifact",
+      "is_spawn_artifact": true,
+      "collision": {
+        "verdict": "side_contact",
+        "other_type": "vehicle.lincoln.mkz_2020",
+        "impact_lon_m": 0.22,
+        "ego_speed_ms": 0.98,
+        "loc_x": -12.8,
+        "loc_y": 80.4
+      },
+      "telemetry_summary": {},
+      "card": null,
+      "video_mb": 0.06
+    },
+    {
+      "ep_num": 30,
+      "return": 1434.85,
+      "mean_reward": 1.033,
+      "length": 1389,
+      "end_reason": "terminated",
+      "cluster": "low_speed_static",
+      "is_spawn_artifact": false,
+      "collision": {
+        "verdict": "at_fault_static",
+        "other_type": "static.unknown",
+        "impact_lon_m": -110.55,
+        "ego_speed_ms": 5.76,
+        "loc_x": 168.8,
+        "loc_y": -47.1
+      },
+      "telemetry_summary": {},
+      "card": "cards/ep_030_crash.jpg",
+      "video_mb": 10.55
+    }
+  ]
+}

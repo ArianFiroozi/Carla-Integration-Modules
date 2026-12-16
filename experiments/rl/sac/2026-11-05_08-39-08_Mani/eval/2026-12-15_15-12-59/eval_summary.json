@@ -1,0 +1,34 @@
+{
+  "algorithm": "sac",
+  "model_path": "C:\\carla\\Carla-Integration-Modules\\experiments\\rl\\sac\\2026-11-05_08-39-08_Mani\\models\\best_model.pt",
+  "git_commit": "c5ba46e",
+  "episodes": 30,
+  "avg_return": 1207.9850346039582,
+  "std_return": 856.7004267871964,
+  "min_return": -10.028682016456642,
+  "max_return": 2394.830318445087,
+  "avg_length": 1161.7333333333333,
+  "std_length": 718.5632856997048,
+  "end_reasons": {
+    "terminated": 21,
+    "truncated": 9
+  },
+  "collision_verdicts": {
+    "at_fault_static": 15,
+    "at_fault_front": 5,
+    "side_contact": 1
+  },
+  "policy_collision_verdicts": {
+    "at_fault_static": 15,
+    "at_fault_front": 4
+  },
+  "spawn_artifacts": 2,
+  "wall_time_sec": 1272.531224489212,
+  "carla_vehicles": 30,
+  "carla_walkers": 0,
+  "video_recorded": true,
+  "top_down_recorded": false,
+  "hud_enabled": true,
+  "telemetry_recorded": true,
+  "bc_anchor_enabled": true
+}

@@ -1,0 +1,37 @@
+{
+  "return": 2226.824145481899,
+  "mean_reward": 1.1134120727409496,
+  "length": 2000,
+  "end_reason": "truncated",
+  "collision": null,
+  "seed": 1812140441,
+  "telemetry_summary": {
+    "speed_mean_ms": 4.05,
+    "speed_max_ms": 7.36,
+    "overspeed_frac": 0.0,
+    "stall_frac": 0.017,
+    "lane_invasion_count": 64,
+    "pedal_overlap_frac": 0.0,
+    "mean_abs_lane_offset_m": 0.529,
+    "steer_delta_mean": 0.0086,
+    "close_prox_steps": 28,
+    "reward_totals": {
+      "reward_progress": 1287.69,
+      "reward_centering": 622.83,
+      "reward_heading": 394.7,
+      "penalty_steer": -6.91,
+      "penalty_throttle": -2.54,
+      "penalty_pedals": 0.0,
+      "penalty_rolling": 0.0,
+      "penalty_lane": -32.0,
+      "penalty_stall": -19.8,
+      "penalty_proximity": -17.13,
+      "terminal_crash": 0.0
+    },
+    "q_mean": 131.73,
+    "q_min": -101.14,
+    "q_diff_mean": 0.14,
+    "bc_diff_mean": 0.013,
+    "bc_diff_max": 0.027
+  }
+}
