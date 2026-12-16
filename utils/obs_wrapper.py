@@ -14,10 +14,11 @@ else:
     turn_map = bc_config.TURN_MAP
 
 
-def _normalize_value(v, key, norm_stats):
+def _normalize_value(v, key, norm_stats, cfg=None):
+    cfg = cfg if cfg is not None else bc_config
     v = np.asarray(v)
 
-    if bc_config.SCALING_METHOD == "min_max":
+    if cfg.SCALING_METHOD == "min_max":
         if key in norm_stats:
             s_min = norm_stats[key]["min"]
             s_max = norm_stats[key]["max"]
@@ -26,7 +27,7 @@ def _normalize_value(v, key, norm_stats):
                 return np.clip(norm_v, -1.0, 1.0)
         return np.zeros_like(v)
 
-    elif bc_config.SCALING_METHOD == "z_score":
+    elif cfg.SCALING_METHOD == "z_score":
         if key in norm_stats:
             mean = norm_stats[key]["mean"]
             std = norm_stats[key]["std"]
@@ -34,8 +35,8 @@ def _normalize_value(v, key, norm_stats):
                 return (v - mean) / std
         return np.zeros_like(v)
 
-    elif bc_config.SCALING_METHOD == "fixed" and "speed" in key:
-        return v / bc_config.MAX_SPEED
+    elif cfg.SCALING_METHOD == "fixed" and "speed" in key:
+        return v / cfg.MAX_SPEED
 
     return v if "speed" in key else np.zeros_like(v)
 
@@ -85,10 +86,11 @@ def compute_spatial_distances(grid_2d):
 
 
 class ObsHistory:
-    def __init__(self, window_size=3, one_hot=True, norm_stats=None):
+    def __init__(self, window_size=3, one_hot=True, norm_stats=None, cfg=None):
         self.window_size = window_size
         self.one_hot = one_hot
         self.norm_stats = norm_stats or {}
+        self.cfg = cfg if cfg is not None else bc_config
 
         self.presence = deque(maxlen=window_size)
         self.speed_x = deque(maxlen=window_size)
@@ -122,8 +124,8 @@ class ObsHistory:
         frames = []
         for i in range(self.window_size):
             p = self.presence[i]
-            sx = _normalize_value(self.speed_x[i], "obs_speed_x", self.norm_stats)
-            sy = _normalize_value(self.speed_y[i], "obs_speed_y", self.norm_stats)
+            sx = _normalize_value(self.speed_x[i], "obs_speed_x", self.norm_stats, cfg=self.cfg)
+            sy = _normalize_value(self.speed_y[i], "obs_speed_y", self.norm_stats, cfg=self.cfg)
 
             if self.one_hot:
                 mask_v = (p == 1).astype(np.float32)
@@ -152,15 +154,17 @@ class CarlaObsWrapper:
     steering smoothing) is now handled by CarlaEnv._process_action().
     This wrapper only handles observation preprocessing.
     """
-    def __init__(self, norm_stats, device, action_mode=None):
+    def __init__(self, norm_stats, device, action_mode=None, cfg=None):
+        self.cfg = cfg if cfg is not None else bc_config
         self.norm_stats = norm_stats or {}
         self.device = device
-        self.action_mode = action_mode or bc_config.ACTION_MODE
+        self.action_mode = action_mode or self.cfg.ACTION_MODE
 
         self.history = ObsHistory(
-            one_hot=bc_config.USE_ONE_HOT_GRID,
-            window_size=bc_config.WINDOW_SIZE,
-            norm_stats=self.norm_stats
+            one_hot=self.cfg.USE_ONE_HOT_GRID,
+            window_size=self.cfg.WINDOW_SIZE,
+            norm_stats=self.norm_stats,
+            cfg=self.cfg,
         )
 
     def reset(self):
@@ -180,12 +184,12 @@ class CarlaObsWrapper:
 
         # spatial features
         dist_front, dist_back, dist_left, dist_right = 10.0, 10.0, 5.0, 5.0
-        if getattr(bc_config, "USE_SPATIAL_FEATURES", False):
+        if getattr(self.cfg, "USE_SPATIAL_FEATURES", False):
             dists = compute_spatial_distances(obs["presence"])
-            dist_front = _normalize_value(dists[0], "obs_dist_front", self.norm_stats)
-            dist_back  = _normalize_value(dists[1], "obs_dist_back", self.norm_stats)
-            dist_left  = _normalize_value(dists[2], "obs_dist_left", self.norm_stats)
-            dist_right = _normalize_value(dists[3], "obs_dist_right", self.norm_stats)
+            dist_front = _normalize_value(dists[0], "obs_dist_front", self.norm_stats, cfg=self.cfg)
+            dist_back  = _normalize_value(dists[1], "obs_dist_back", self.norm_stats, cfg=self.cfg)
+            dist_left  = _normalize_value(dists[2], "obs_dist_left", self.norm_stats, cfg=self.cfg)
+            dist_right = _normalize_value(dists[3], "obs_dist_right", self.norm_stats, cfg=self.cfg)
 
         # update history
         self.history.update(obs)
@@ -193,12 +197,12 @@ class CarlaObsWrapper:
 
         # scalars
         raw_lane_angle = wrap_angle_pi(obs["lane_angle"][0])
-        lane_angle = _normalize_value(raw_lane_angle, "obs_lane_angle", self.norm_stats)
-        lane_pos   = _normalize_value(obs["ego_in_lane_position_x"][0], "obs_ego_in_lane_position_x", self.norm_stats)
-        speed_x    = _normalize_value(obs["ego_speed_x"][0], "obs_ego_speed_x", self.norm_stats)
-        speed_y    = _normalize_value(obs["ego_speed_y"][0], "obs_ego_speed_y", self.norm_stats)
+        lane_angle = _normalize_value(raw_lane_angle, "obs_lane_angle", self.norm_stats, cfg=self.cfg)
+        lane_pos   = _normalize_value(obs["ego_in_lane_position_x"][0], "obs_ego_in_lane_position_x", self.norm_stats, cfg=self.cfg)
+        speed_x    = _normalize_value(obs["ego_speed_x"][0], "obs_ego_speed_x", self.norm_stats, cfg=self.cfg)
+        speed_y    = _normalize_value(obs["ego_speed_y"][0], "obs_ego_speed_y", self.norm_stats, cfg=self.cfg)
 
-        if getattr(bc_config, "USE_SPATIAL_FEATURES", False):
+        if getattr(self.cfg, "USE_SPATIAL_FEATURES", False):
             # ORDER MUST MATCH BCDataset.add_scalar order (imitation/datasets/bc_dataset.py):
             # [lane_angle, lane_pos, speed_x, speed_y, dist_front, dist_LEFT, dist_RIGHT, dist_BACK].
             # The wrapper previously fed [.., dist_front, dist_BACK, dist_LEFT, dist_RIGHT] —
@@ -220,7 +224,7 @@ class CarlaObsWrapper:
     def map_action_for_env(self, action):
         """Maps discrete action indices to environment action format."""
         speed, turn = action
-        if SIMPLIFIED_ACTION_SPACE:
+        if getattr(self.cfg, "SIMPLIFY_ACTIONS", SIMPLIFIED_ACTION_SPACE):
             if speed == 3: speed = 4
             if turn == 2:  turn = 3
         return [speed, turn]

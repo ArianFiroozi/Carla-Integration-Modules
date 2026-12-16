@@ -17,21 +17,27 @@ class BaseDataset(Dataset):
         npz_path,
         one_hot_presence=True,
         include_traffic_signs=False,
-        num_classes=4
+        num_classes=4,
+        cfg=None,
+        norm_stats=None,
     ):
         data = np.load(npz_path)
 
+        self.cfg = cfg if cfg is not None else bc_config
         self.one_hot_presence = one_hot_presence
         self.include_traffic_signs = include_traffic_signs
-        
-        meta_path = Path(npz_path).with_suffix(".meta.json")
-        self.norm_stats = {}
-        if meta_path.exists():
-            with open(meta_path, "r") as f:
-                meta = json.load(f)
-                self.norm_stats = meta.get("normalization_stats", {})
+
+        if norm_stats is not None:
+            self.norm_stats = norm_stats
         else:
-            print(f"[WARN] Meta file not found at {meta_path}. Dynamic normalization might fail!")
+            meta_path = Path(npz_path).with_suffix(".meta.json")
+            self.norm_stats = {}
+            if meta_path.exists():
+                with open(meta_path, "r") as f:
+                    meta = json.load(f)
+                    self.norm_stats = meta.get("normalization_stats", {})
+            else:
+                print(f"[WARN] Meta file not found at {meta_path}. Dynamic normalization might fail!")
 
         # GRID
         self.presence = data["obs_presence"].astype(np.int64)
@@ -57,7 +63,7 @@ class BaseDataset(Dataset):
         add_scalar("obs_ego_speed_x")
         add_scalar("obs_ego_speed_y")
 
-        if bc_config.USE_SPATIAL_FEATURES:
+        if self.cfg.USE_SPATIAL_FEATURES:
             add_scalar("obs_dist_front")
             add_scalar("obs_dist_left")
             add_scalar("obs_dist_right")
@@ -88,7 +94,7 @@ class BaseDataset(Dataset):
     
     def _normalize(self, v, key):
         """Unified normalization function based on config.SCALING_METHOD."""
-        if bc_config.SCALING_METHOD == "min_max":
+        if self.cfg.SCALING_METHOD == "min_max":
             if key in self.norm_stats:
                 s_min = self.norm_stats[key]["min"]
                 s_max = self.norm_stats[key]["max"]
@@ -97,7 +103,7 @@ class BaseDataset(Dataset):
                     return np.clip(norm_v, -1.0, 1.0)
             return np.zeros_like(v) # Fallback if stats are missing
 
-        elif bc_config.SCALING_METHOD == "z_score":
+        elif self.cfg.SCALING_METHOD == "z_score":
             if key in self.norm_stats:
                 mean = self.norm_stats[key]["mean"]
                 std = self.norm_stats[key]["std"]
@@ -105,8 +111,8 @@ class BaseDataset(Dataset):
                     return (v - mean) / std
             return np.zeros_like(v) # Fallback if stats are missing
             
-        elif bc_config.SCALING_METHOD == "fixed" and "speed" in key:
-            return v / bc_config.MAX_SPEED
+        elif self.cfg.SCALING_METHOD == "fixed" and "speed" in key:
+            return v / self.cfg.MAX_SPEED
 
         # Default: return unnormalized value or zero for scalars in 'fixed' mode
         return v if "speed" in key else np.zeros_like(v)
@@ -148,13 +154,17 @@ class BCDataset(BaseDataset):
         npz_path,
         one_hot_presence=True, 
         include_traffic_signs=False,
-        num_classes=4
+        num_classes=4,
+        cfg=None,
+        norm_stats=None,
     ):
         super().__init__(
             npz_path,
             one_hot_presence=one_hot_presence, 
             include_traffic_signs=include_traffic_signs,
-            num_classes=num_classes
+            num_classes=num_classes,
+            cfg=cfg,
+            norm_stats=norm_stats,
         )
         self.actions = self.data["actions"].astype(np.int64)
 
@@ -193,13 +203,17 @@ class BCDatasetContinuous(BaseDataset):
         npz_path,
         one_hot_presence=True, 
         include_traffic_signs=False,
-        num_classes=4
+        num_classes=4,
+        cfg=None,
+        norm_stats=None,
     ):
         super().__init__(
             npz_path,
             one_hot_presence=one_hot_presence, 
             include_traffic_signs=include_traffic_signs,
-            num_classes=num_classes
+            num_classes=num_classes,
+            cfg=cfg,
+            norm_stats=norm_stats,
         )
 
         # 1. Handle unified actions ONLY if it's explicitly 3 columns wide
@@ -232,11 +246,11 @@ class BCDatasetContinuous(BaseDataset):
         # =========================================================
         # Continuous Undersampling (Feature Flag)
         # =========================================================
-        if bc_config.USE_CONTINUOUS_UNDERSAMPLING:
+        if self.cfg.USE_CONTINUOUS_UNDERSAMPLING:
             steer_angles = np.abs(self.targets[:, 2])
-            is_straight = steer_angles < bc_config.UNDERSAMPLING_THRESHOLD
+            is_straight = steer_angles < self.cfg.UNDERSAMPLING_THRESHOLD
             random_probs = np.random.rand(len(steer_angles))
-            keep_straight = is_straight & (random_probs > bc_config.UNDERSAMPLING_PROBABILITY)
+            keep_straight = is_straight & (random_probs > self.cfg.UNDERSAMPLING_PROBABILITY)
             keep_turned = ~is_straight
             keep_mask = keep_straight | keep_turned
             self.presence = self.presence[keep_mask]

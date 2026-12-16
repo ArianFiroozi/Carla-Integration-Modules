@@ -1,0 +1,1448 @@
+{
+  "generated_at": "2026-12-16 12:19:07",
+  "git_commit": "6182cab",
+  "exit_status": 1,
+  "environment": {
+    "python": "3.8.10",
+    "pytest": "8.3.5",
+    "numpy": "1.24.4",
+    "torch": "2.4.1+cu124",
+    "cuda_available": true
+  },
+  "cli_args": [
+    "-m",
+    "not carla",
+    "--save-report",
+    "--report-name",
+    "offline_core_baseline",
+    "-v"
+  ],
+  "totals": {
+    "collected": 101,
+    "passed": 86,
+    "failed": 14,
+    "error": 0,
+    "skipped": 1,
+    "xfailed": 0,
+    "xpassed": 0,
+    "duration_s": 14.313
+  },
+  "tests": [
+    {
+      "nodeid": "tests/test_bev_geometry.py::TestEgoAndNpcKinematics::test_ego_local_velocity_rotation[0.0-world_vel0-expected_local0]",
+      "file": "tests/test_bev_geometry.py",
+      "outcome": "passed",
+      "duration_s": 0.005156399999999728,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_bev_geometry.py::TestEgoAndNpcKinematics::test_ego_local_velocity_rotation[90.0-world_vel1-expected_local1]",
+      "file": "tests/test_bev_geometry.py",
+      "outcome": "passed",
+      "duration_s": 0.00308110000000017,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_bev_geometry.py::TestEgoAndNpcKinematics::test_ego_local_velocity_rotation[-90.0-world_vel2-expected_local2]",
+      "file": "tests/test_bev_geometry.py",
+      "outcome": "passed",
+      "duration_s": 0.0034822999999999382,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_bev_geometry.py::TestEgoAndNpcKinematics::test_ego_local_velocity_rotation[180.0-world_vel3-expected_local3]",
+      "file": "tests/test_bev_geometry.py",
+      "outcome": "passed",
+      "duration_s": 0.005141700000000249,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_bev_geometry.py::TestEgoAndNpcKinematics::test_ego_local_velocity_rotation[0.0-world_vel4-expected_local4]",
+      "file": "tests/test_bev_geometry.py",
+      "outcome": "passed",
+      "duration_s": 0.0031084000000003442,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_bev_geometry.py::TestEgoAndNpcKinematics::test_ego_local_velocity_rotation[90.0-world_vel5-expected_local5]",
+      "file": "tests/test_bev_geometry.py",
+      "outcome": "passed",
+      "duration_s": 0.0030802999999997027,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_bev_geometry.py::TestEgoAndNpcKinematics::test_ego_local_velocity_rotation[45.0-world_vel6-expected_local6]",
+      "file": "tests/test_bev_geometry.py",
+      "outcome": "passed",
+      "duration_s": 0.003477700000000361,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_bev_geometry.py::TestEgoAndNpcKinematics::test_npc_velocity_rotation_and_out_of_bounds_clipping",
+      "file": "tests/test_bev_geometry.py",
+      "outcome": "passed",
+      "duration_s": 0.0032850000000008706,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_bev_geometry.py::TestEgoAndNpcKinematics::test_wall_sampling_uses_cell_centered_coordinates",
+      "file": "tests/test_bev_geometry.py",
+      "outcome": "passed",
+      "duration_s": 0.003971899999999806,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_bev_geometry.py::TestCellCenteredBevGridContract::test_left_right_symmetry_around_ego_column_5",
+      "file": "tests/test_bev_geometry.py",
+      "outcome": "failed",
+      "duration_s": 0.007578700000000715,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": "AssertionError: dy=-0.1m must bin into ego center col 5 ([-1, +1)m)",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_bev_geometry.py::TestCellCenteredBevGridContract::test_npc_and_wall_cell_centers_agree",
+      "file": "tests/test_bev_geometry.py",
+      "outcome": "failed",
+      "duration_s": 0.006126799999999655,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": "AssertionError: dy=-0.9m should be inside col 5 [-1, +1)m",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_bev_geometry.py::TestCellCenteredBevGridContract::test_npc_ahead_at_1_2m_not_overwritten_by_ego_and_ego_speed_stays_clean",
+      "file": "tests/test_bev_geometry.py",
+      "outcome": "failed",
+      "duration_s": 0.003703300000000631,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": "AssertionError: NPC at dx=+1.2m was overwritten by ego cell (12, 5)",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_bev_geometry.py::TestCellCenteredBevGridContract::test_two_npcs_in_same_cell_do_not_double_velocity",
+      "file": "tests/test_bev_geometry.py",
+      "outcome": "failed",
+      "duration_s": 0.004594400000001109,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": "AssertionError: Velocity summed across 2 NPCs in same cell: 10.0",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_bev_geometry.py::TestLaneAndControllerGeometry::test_compute_lane_angle_and_wrapping",
+      "file": "tests/test_bev_geometry.py",
+      "outcome": "passed",
+      "duration_s": 0.0007717000000004859,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_bev_geometry.py::TestLaneAndControllerGeometry::test_compute_lead_vehicle_gap",
+      "file": "tests/test_bev_geometry.py",
+      "outcome": "passed",
+      "duration_s": 0.0004663999999996449,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_bev_geometry.py::TestLaneAndControllerGeometry::test_compute_road_relative_pose_signs_and_curvature",
+      "file": "tests/test_bev_geometry.py",
+      "outcome": "passed",
+      "duration_s": 0.00046530000000011285,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_bev_geometry.py::TestMap1XodrSanity::test_map1_xodr_structure_and_lane_widths",
+      "file": "tests/test_bev_geometry.py",
+      "outcome": "passed",
+      "duration_s": 0.01181059999999956,
+      "markers": [
+        "dataset"
+      ],
+      "properties": {
+        "xodr_road_count": 58,
+        "xodr_driving_lane_count": 232,
+        "xodr_unique_widths_m": [
+          3.2
+        ]
+      },
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_diagnostics_pipeline.py::TestDiagnosticsPipelineOffline::test_cli_help_flags",
+      "file": "tests/test_diagnostics_pipeline.py",
+      "outcome": "passed",
+      "duration_s": 8.639694800000001,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_diagnostics_pipeline.py::TestDiagnosticsPipelineOffline::test_ffmpeg_h264_recorder",
+      "file": "tests/test_diagnostics_pipeline.py",
+      "outcome": "passed",
+      "duration_s": 0.3662737000000007,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_diagnostics_pipeline.py::TestDiagnosticsPipelineOffline::test_full_telemetry_diagnose_eval_end_to_end",
+      "file": "tests/test_diagnostics_pipeline.py",
+      "outcome": "passed",
+      "duration_s": 4.4615797000000015,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_diagnostics_pipeline.py::TestDiagnosticsPipelineOffline::test_hud_renderer_and_bev_panel",
+      "file": "tests/test_diagnostics_pipeline.py",
+      "outcome": "passed",
+      "duration_s": 0.02652710000000269,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_diagnostics_pipeline.py::TestDiagnosticsPipelineOffline::test_parse_video_res",
+      "file": "tests/test_diagnostics_pipeline.py",
+      "outcome": "passed",
+      "duration_s": 0.0007017000000004714,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_diagnostics_pipeline.py::TestDiagnosticsPipelineOffline::test_raw_spatial_flrb_ordering",
+      "file": "tests/test_diagnostics_pipeline.py",
+      "outcome": "passed",
+      "duration_s": 0.0006556000000017548,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_diagnostics_pipeline.py::TestDiagnosticsPipelineOffline::test_xodr_offline_parser",
+      "file": "tests/test_diagnostics_pipeline.py",
+      "outcome": "passed",
+      "duration_s": 0.008828999999998643,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_live_carla_diagnostics.py::TestLiveCarlaDiagnostics::test_live_sac_one_episode_with_top_down_and_diagnostics",
+      "file": "tests/test_live_carla_diagnostics.py",
+      "outcome": "skipped",
+      "duration_s": 0.0006920000000008031,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": "Skipped: CARLA server is not listening on localhost:2000"
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[True-True-z_score]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.0318931999999954,
+      "markers": [
+        "integration",
+        "parametrize",
+        "parametrize",
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[True-True-min_max]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.012991100000004252,
+      "markers": [
+        "integration",
+        "parametrize",
+        "parametrize",
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[True-True-fixed]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.012459700000004403,
+      "markers": [
+        "integration",
+        "parametrize",
+        "parametrize",
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[True-False-z_score]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.01341860000000139,
+      "markers": [
+        "integration",
+        "parametrize",
+        "parametrize",
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[True-False-min_max]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.012403400000003728,
+      "markers": [
+        "integration",
+        "parametrize",
+        "parametrize",
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[True-False-fixed]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.012995200000002427,
+      "markers": [
+        "integration",
+        "parametrize",
+        "parametrize",
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[False-True-z_score]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.01714720000000014,
+      "markers": [
+        "integration",
+        "parametrize",
+        "parametrize",
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[False-True-min_max]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.013179700000002015,
+      "markers": [
+        "integration",
+        "parametrize",
+        "parametrize",
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[False-True-fixed]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.012177200000003552,
+      "markers": [
+        "integration",
+        "parametrize",
+        "parametrize",
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[False-False-z_score]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.014393699999999399,
+      "markers": [
+        "integration",
+        "parametrize",
+        "parametrize",
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[False-False-min_max]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.012440700000002636,
+      "markers": [
+        "integration",
+        "parametrize",
+        "parametrize",
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[False-False-fixed]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.012119200000000774,
+      "markers": [
+        "integration",
+        "parametrize",
+        "parametrize",
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_zero_std_and_explicit_empty_norm_stats_safe",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.011421500000000862,
+      "markers": [
+        "integration"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_preprocess_mutates_presence_in_place_and_map_action_respects_cfg",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.00082519999999775,
+      "markers": [
+        "integration"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestObsHistoryStacking::test_initial_padding_fifo_shift_and_reset[1]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.0008102000000000942,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestObsHistoryStacking::test_initial_padding_fifo_shift_and_reset[3]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.0010094000000009373,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestSpatialDistancesContract::test_cross_module_spatial_distance_parity",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.015236599999997935,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestSpatialDistancesContract::test_clear_road_distance_must_not_be_smaller_than_far_obstacle",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "failed",
+      "duration_s": 0.0008435999999996113,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": "AssertionError: Clear road front (10.0) < far obstacle (12.0)",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_as_designed[raw0-expected0]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.0008414000000023236,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_as_designed[raw1-expected1]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.000633600000000456,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_as_designed[raw2-expected2]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.0006140999999963981,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_as_designed[raw3-expected3]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.0006164000000019598,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_as_designed[raw4-expected4]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.00061139999999682,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_as_designed[raw5-expected5]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.0006202000000001817,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_as_designed[raw6-expected6]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.000844000000000733,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_as_designed[raw7-expected7]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.0017963000000023044,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_as_designed[raw8-expected8]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.0006145999999951357,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_as_designed[raw9-expected9]",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.000605600000000095,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_float32_0_05_edge_case",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.0004969999999993036,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_bc_process_actions_np_current_frozen_behavior",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.0006059000000036008,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_read_only_action_processing_divergence_audit",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.0014213999999981297,
+      "markers": [
+        "unit"
+      ],
+      "properties": {
+        "action_processing_divergence": {
+          "overlap_f32_0_1": {
+            "raw": [
+              0.5,
+              0.1,
+              0.0
+            ],
+            "env_exec": [
+              0.4,
+              0.0,
+              0.0
+            ],
+            "bc_target": [
+              0.5,
+              0.0,
+              0.0
+            ],
+            "obs_pedal_overlap_pen": -0.5,
+            "l2_diff_env_vs_bc": 0.1
+          },
+          "overlap_0_2": {
+            "raw": [
+              0.5,
+              0.2,
+              0.0
+            ],
+            "env_exec": [
+              0.3,
+              0.0,
+              0.0
+            ],
+            "bc_target": [
+              0.0,
+              0.2,
+              0.0
+            ],
+            "obs_pedal_overlap_pen": -0.5,
+            "l2_diff_env_vs_bc": 0.3606
+          },
+          "startup_brake_noise": {
+            "raw": [
+              0.06,
+              0.013,
+              0.0
+            ],
+            "env_exec": [
+              0.047,
+              0.0,
+              0.0
+            ],
+            "bc_target": [
+              0.13,
+              0.0,
+              0.0
+            ],
+            "obs_pedal_overlap_pen": -0.0,
+            "l2_diff_env_vs_bc": 0.083
+          },
+          "light_throttle_0_10": {
+            "raw": [
+              0.1,
+              0.0,
+              0.0
+            ],
+            "env_exec": [
+              0.13,
+              0.0,
+              0.0
+            ],
+            "bc_target": [
+              0.13,
+              0.0,
+              0.0
+            ],
+            "obs_pedal_overlap_pen": -0.0,
+            "l2_diff_env_vs_bc": 0.0
+          },
+          "light_brake_f32_0_1": {
+            "raw": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "env_exec": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "bc_target": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "obs_pedal_overlap_pen": -0.0,
+            "l2_diff_env_vs_bc": 0.1
+          },
+          "strong_brake_0_4": {
+            "raw": [
+              0.0,
+              0.4,
+              0.0
+            ],
+            "env_exec": [
+              0.0,
+              0.4,
+              0.0
+            ],
+            "bc_target": [
+              0.0,
+              0.4,
+              0.0
+            ],
+            "obs_pedal_overlap_pen": -0.0,
+            "l2_diff_env_vs_bc": 0.0
+          }
+        }
+      },
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestBuildDatasetPipeline::test_wrap_remap_validate_and_masked_norm_stats",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "passed",
+      "duration_s": 0.0011907000000022094,
+      "markers": [
+        "integration"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestBuildDatasetPipeline::test_pass_b_rl_compilation_keeps_terminal_crashes_and_has_no_unwritten_rows",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "failed",
+      "duration_s": 0.02440199999999848,
+      "markers": [
+        "integration"
+      ],
+      "properties": {},
+      "failure_message": "ValueError: [DATA FATAL] Corrupt control targets in demo data: throttle_max=2.54, brake_max=0.00, |steer|_max=2.04 (expected throttle/brake in [0,1], steer in [-1,1]). A source demo file is corrupt \u2014 inspect the directories in DEMO_LIST.",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_obs_and_action_parity.py::TestBuildDatasetPipeline::test_mirror_augmentation_continuous_and_pass_b_contract",
+      "file": "tests/test_obs_and_action_parity.py",
+      "outcome": "failed",
+      "duration_s": 0.0011970999999988408,
+      "markers": [
+        "integration"
+      ],
+      "properties": {},
+      "failure_message": "AssertionError: obs_ego_speed_y was not negated",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_replay_buffer.py::TestOnlineReplayBuffer::test_circular_fifo_wraparound_and_sample_shapes",
+      "file": "tests/test_replay_buffer.py",
+      "outcome": "passed",
+      "duration_s": 0.0012853000000028203,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_replay_buffer.py::TestOnlineReplayBuffer::test_dual_source_sampling_ratios_and_fallbacks",
+      "file": "tests/test_replay_buffer.py",
+      "outcome": "passed",
+      "duration_s": 0.017494199999998017,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_replay_buffer.py::TestOfflineReplayLoadingContracts::test_load_offline_dataset_uses_saved_next_obs_at_episode_boundary",
+      "file": "tests/test_replay_buffer.py",
+      "outcome": "failed",
+      "duration_s": 0.017846899999995003,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": "AssertionError: Episode-boundary teleportation: got 1.2000 (ep1 start=1.2000) instead of saved next_obs (-1.4000)",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_replay_buffer.py::TestOfflineReplayLoadingContracts::test_load_offline_dataset_alignment_when_undersampling_enabled",
+      "file": "tests/test_replay_buffer.py",
+      "outcome": "failed",
+      "duration_s": 0.01572619999999958,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": "assert 14 == 20",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_replay_buffer.py::TestRealDatasetAudit::test_real_buffer_has_no_unwritten_trailing_rows",
+      "file": "tests/test_replay_buffer.py",
+      "outcome": "failed",
+      "duration_s": 0.010163200000000927,
+      "markers": [
+        "dataset"
+      ],
+      "properties": {
+        "total_rows": 175797,
+        "source_file_count": 92,
+        "trailing_zero_rows": 92,
+        "dones_count": 0,
+        "stored_reward_min": -0.5249,
+        "stored_reward_max": 1.5
+      },
+      "failure_message": "AssertionError: Found 92 unwritten rows (obs_dist_front == 0.0) in dataset_rl_buffer.npz",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_replay_buffer.py::TestRealDatasetAudit::test_real_buffer_rewards_match_current_config_obs_only",
+      "file": "tests/test_replay_buffer.py",
+      "outcome": "failed",
+      "duration_s": 0.40205790000000263,
+      "markers": [
+        "dataset"
+      ],
+      "properties": {
+        "recompiled_obs_mae": 0.2226,
+        "recompiled_obs_bias": -0.168,
+        "overspeed_gt_7_8_frac": 0.2461,
+        "brake_gt_0_15_frac": 0.0018,
+        "suspected_boundary_jumps": 92
+      },
+      "failure_message": "AssertionError: Stale preloaded rewards in dataset_rl_buffer.npz: MAE=0.2226, bias=-0.1680 (stored max=1.5000; rebuild via scripts/rebuild_buffer.bat)",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_replay_buffer.py::TestRealDatasetAudit::test_clean_map1_30car_demo_folder_has_no_fast_duplicates",
+      "file": "tests/test_replay_buffer.py",
+      "outcome": "passed",
+      "duration_s": 0.003686599999998208,
+      "markers": [
+        "dataset"
+      ],
+      "properties": {
+        "map1_30car_demo_count": 92,
+        "overlap_with_archive_fast": 0
+      },
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_peaked_progress_curve_info_and_obs[0.0-0.0]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0011130000000036944,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_peaked_progress_curve_info_and_obs[3.0-0.5]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0008106999999988318,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_peaked_progress_curve_info_and_obs[6.0-1.0]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0007298000000055538,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_peaked_progress_curve_info_and_obs[9.0-0.5]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0006644000000015637,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_peaked_progress_curve_info_and_obs[12.0-0.0]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0007115999999989242,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_peaked_progress_curve_info_and_obs[15.0-0.0]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.000607900000002104,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_heading_and_projected_progress[0.0]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0005918999999998675,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_heading_and_projected_progress[0.5235987755982988]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0008307000000016274,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_heading_and_projected_progress[1.0471975511965976]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0006027999999993483,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_heading_and_projected_progress[1.5707963267948966]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0006550000000018485,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_centering_exponential_decay[0.0]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0005950000000005673,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_centering_exponential_decay[0.5]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0005707000000008122,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_centering_exponential_decay[1.5]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0005661999999979628,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_reward_scale_factor_and_invalid_mode",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0005818999999966934,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestPenaltiesAndTerminals::test_smoothness_and_stall_boundaries",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0005470000000009634,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestPenaltiesAndTerminals::test_pedal_overlap_and_float32_0_1_behavior",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0006933999999994,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestPenaltiesAndTerminals::test_reversing_and_lane_invasion",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0005424999999981139,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestPenaltiesAndTerminals::test_proximity_linear_ramp[0.0--0.8]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0005528000000012412,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestPenaltiesAndTerminals::test_proximity_linear_ramp[6.0--0.4]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0005477999999961014,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestPenaltiesAndTerminals::test_proximity_linear_ramp[12.0-0.0]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0005529000000024098,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestPenaltiesAndTerminals::test_proximity_linear_ramp[999.0-0.0]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0007299999999972329,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestPenaltiesAndTerminals::test_terminal_crash_replaces_step_reward_and_metrics_stay_unmasked",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0006102000000005603,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestTensorVsNumpyParity::test_batched_info_tensor_matches_scalar_numpy",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0019092000000000553,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestTensorVsNumpyParity::test_batched_obs_tensor_computes_proximity_from_3d_presence",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "failed",
+      "duration_s": 0.0014988000000002444,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": "AssertionError:",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_aligned_zero_slip_info_obs_exact_parity[kwargs0]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0007231000000054166,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_aligned_zero_slip_info_obs_exact_parity[kwargs1]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0006348000000002685,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_aligned_zero_slip_info_obs_exact_parity[kwargs2]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0006157999999985009,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_aligned_zero_slip_info_obs_exact_parity[kwargs3]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0006370000000011089,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_aligned_zero_slip_info_obs_exact_parity[kwargs4]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0006745999999999697,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_aligned_zero_slip_info_obs_exact_parity[kwargs5]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0006027999999993483,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_lead_npc_ahead_quantization_bounded_parity[4.0-14]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0006240999999960195,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_lead_npc_ahead_quantization_bounded_parity[6.0-15]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.0005761999999975842,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_lead_npc_ahead_quantization_bounded_parity[8.0-16]",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "passed",
+      "duration_s": 0.000570499999998475,
+      "markers": [
+        "parametrize",
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_curved_wall_without_npc_must_not_trigger_proximity_penalty",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "failed",
+      "duration_s": 0.0007379000000007352,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": "AssertionError: Wall cells falsely detected as lead vehicle at 4.0m",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_lead_corridor_left_right_symmetry",
+      "file": "tests/test_reward_compiler.py",
+      "outcome": "failed",
+      "duration_s": 0.0010552999999973167,
+      "markers": [
+        "unit"
+      ],
+      "properties": {},
+      "failure_message": "AssertionError: Asymmetric lead corridor around ego col 5: col 4 -> 4.0m vs col 6 -> 999.0m",
+      "skip_reason": null
+    }
+  ]
+}

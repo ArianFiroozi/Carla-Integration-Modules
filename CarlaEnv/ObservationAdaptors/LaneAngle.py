@@ -1,6 +1,13 @@
 import numpy as np
 import torch
 
+def compute_lane_angle(car_fwd_xy, road_fwd_xy):
+    """Compute raw heading difference (car_heading - road_angle) in radians."""
+    road_angle = np.arctan2(road_fwd_xy[1], road_fwd_xy[0])
+    car_heading = np.arctan2(car_fwd_xy[1], car_fwd_xy[0])
+    return car_heading - road_angle
+
+
 def get_lane_angle(ego_vehicle, world_map):
     """
     Get lane angle relative to ego vehicle heading 
@@ -17,10 +24,9 @@ def get_lane_angle(ego_vehicle, world_map):
     ego_waypoint = world_map.get_waypoint(ego_location)
 
     lane_vector = ego_waypoint.transform.get_forward_vector()
-    road_angle = np.arctan2(lane_vector.y, lane_vector.x)
-
     car_forward_vector = ego_transform.get_forward_vector()
-    car_heading = np.arctan2(car_forward_vector.y, car_forward_vector.x)
-    
-    relative_angle = car_heading - road_angle
-    return relative_angle
+
+    return compute_lane_angle(
+        (car_forward_vector.x, car_forward_vector.y),
+        (lane_vector.x, lane_vector.y),
+    )

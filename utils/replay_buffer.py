@@ -47,12 +47,12 @@ class SACReplayBuffer:
         self.next_scalar_obs = np.zeros((self.capacity, scalar_dim), dtype=np.float32)
         self.dones = np.zeros((self.capacity, 1), dtype=np.float32)
 
-    def load_offline_dataset(self, npz_path):
+    def load_offline_dataset(self, npz_path, dataset_cfg=None):
         """Loads and locks compiled expert data using the BCDataset loader."""
         print(f"[BUFFER] Loading permanent expert data from: {npz_path}")
         
         # Instantiate the dataset to handle all one-hot encoding, normalization, and bounds
-        expert_dataset = BCDatasetContinuous(str(npz_path), one_hot_presence=True)
+        expert_dataset = BCDatasetContinuous(str(npz_path), one_hot_presence=True, cfg=dataset_cfg)
         
         self.expert_size = len(expert_dataset)
         

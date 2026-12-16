@@ -3,39 +3,41 @@ import numpy as np
 import torch
 import math
 
-def get_speed_matrices(ego_vehicle, matrix_length=25, matrix_width=11, cell_width=2.0, cell_length=2.0):
+def compute_bev_grids(
+    ego_loc_xy,
+    ego_yaw_deg,
+    ego_vel_xy,
+    npc_states,
+    is_on_road_fn,
+    matrix_length=25,
+    matrix_width=11,
+    cell_width=2.0,
+    cell_length=2.0,
+):
     """
-    Generate speed matrices aligned with the ego vehicle's heading.
+    Pure math helper generating ego-aligned BEV speed and presence grids.
+
+    Args:
+        ego_loc_xy: (x, y) world position of ego vehicle.
+        ego_yaw_deg: ego yaw in degrees (CARLA left-handed frame).
+        ego_vel_xy: (vx, vy) world velocity of ego vehicle.
+        npc_states: iterable of (x, y, vx, vy) tuples for non-ego vehicles.
+        is_on_road_fn: callable(cell_x, cell_y) -> bool.
     """
     x_speed_matrix = torch.zeros((matrix_length, matrix_width))
     y_speed_matrix = torch.zeros((matrix_length, matrix_width))
     presence_matrix = torch.zeros((matrix_length, matrix_width))
 
-    ego_transform = ego_vehicle.get_transform()
-    ego_location = ego_transform.location
-    ego_velocity = ego_vehicle.get_velocity()
-    vx_ego = ego_velocity.x
-    vy_ego = ego_velocity.y
-    ego_yaw = ego_transform.rotation.yaw
-    theta = math.radians(ego_yaw)
+    ego_x, ego_y = float(ego_loc_xy[0]), float(ego_loc_xy[1])
+    vx_ego, vy_ego = float(ego_vel_xy[0]), float(ego_vel_xy[1])
+    theta = math.radians(ego_yaw_deg)
     vx_local_ego = vx_ego * np.cos(theta) + vy_ego * np.sin(theta)  # Forward speed (local x)
     vy_local_ego = -vx_ego * np.sin(theta) + vy_ego * np.cos(theta)
-    
 
-    world = ego_vehicle.get_world()
-    actors = world.get_actors()
-    dynamic_objects = actors.filter('vehicle.*')
-
-    for obj in dynamic_objects:
-        if obj.id == ego_vehicle.id:
-            continue
-
-        obj_transform = obj.get_transform()
-        obj_velocity = obj.get_velocity()
-
+    for obj_x, obj_y, vx, vy in npc_states:
         # Calculate global displacement
-        dx = obj_transform.location.x - ego_location.x
-        dy = obj_transform.location.y - ego_location.y
+        dx = obj_x - ego_x
+        dy = obj_y - ego_y
 
         # Rotate to local coordinates
         dx_local = dx * math.cos(theta) + dy * math.sin(theta)
@@ -54,8 +56,6 @@ def get_speed_matrices(ego_vehicle, matrix_length=25, matrix_width=11, cell_widt
             continue
 
         # Rotate velocity to local coordinates
-        vx = obj_velocity.x
-        vy = obj_velocity.y
         vx_local = vx * math.cos(theta) + vy * math.sin(theta)
         vy_local = -vx * math.sin(theta) + vy * math.cos(theta)
 
@@ -75,17 +75,50 @@ def get_speed_matrices(ego_vehicle, matrix_length=25, matrix_width=11, cell_widt
                 dx_global = dx_cell_local * math.cos(theta) - dy_cell_local * math.sin(theta)
                 dy_global = dx_cell_local * math.sin(theta) + dy_cell_local * math.cos(theta)
 
-                cell_x = ego_location.x + dx_global
-                cell_y = ego_location.y + dy_global
-                cell_location = carla.Location(x=cell_x, y=cell_y)
+                cell_x = ego_x + dx_global
+                cell_y = ego_y + dy_global
 
-                if not is_on_road(cell_location, world):
+                if not is_on_road_fn(cell_x, cell_y):
                     presence_matrix[i, j] = 2
 
     # Mark ego vehicle's position
     presence_matrix[matrix_length // 2, matrix_width // 2] = 9
 
     return x_speed_matrix, y_speed_matrix, presence_matrix, vx_local_ego, vy_local_ego
+
+
+def get_speed_matrices(ego_vehicle, matrix_length=25, matrix_width=11, cell_width=2.0, cell_length=2.0):
+    """
+    Generate speed matrices aligned with the ego vehicle's heading.
+    """
+    ego_transform = ego_vehicle.get_transform()
+    ego_location = ego_transform.location
+    ego_velocity = ego_vehicle.get_velocity()
+    ego_yaw = ego_transform.rotation.yaw
+
+    world = ego_vehicle.get_world()
+    actors = world.get_actors()
+    dynamic_objects = actors.filter('vehicle.*')
+
+    npc_states = []
+    for obj in dynamic_objects:
+        if obj.id == ego_vehicle.id:
+            continue
+        obj_loc = obj.get_transform().location
+        obj_vel = obj.get_velocity()
+        npc_states.append((obj_loc.x, obj_loc.y, obj_vel.x, obj_vel.y))
+
+    return compute_bev_grids(
+        ego_loc_xy=(ego_location.x, ego_location.y),
+        ego_yaw_deg=ego_yaw,
+        ego_vel_xy=(ego_velocity.x, ego_velocity.y),
+        npc_states=npc_states,
+        is_on_road_fn=lambda cx, cy: is_on_road(carla.Location(x=cx, y=cy), world),
+        matrix_length=matrix_length,
+        matrix_width=matrix_width,
+        cell_width=cell_width,
+        cell_length=cell_length,
+    )
 
 def is_on_road(location, world):
     waypoint = world.get_map().get_waypoint(location, project_to_road=False)

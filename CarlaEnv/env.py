@@ -19,20 +19,52 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 RL_ROOT = REPO_ROOT / "extra_stats"
 
 RUN_DIR = RL_ROOT / "runs"
-RUN_DIR.mkdir(exist_ok=True)
 
 PID_PATH = RUN_DIR / "training.pid"
 HEARTBEAT_PATH = RUN_DIR / "heartbeat.txt"
 
 CHECKPOINTS_DIR = RL_ROOT / "checkpoints"
-CHECKPOINTS_DIR.mkdir(exist_ok=True)
 
 MAX_ITER_IN_EPISODE=5000
 SUPPORTED_SIGNS_COUNT = 5
 LEAST_HEIGHT = -5
 
-with open(PID_PATH, "w") as f:
-    f.write(str(os.getpid()))
+
+def _init_runtime_files():
+    RUN_DIR.mkdir(parents=True, exist_ok=True)
+    CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
+    with open(PID_PATH, "w") as f:
+        f.write(str(os.getpid()))
+
+
+def process_continuous_action(action):
+    """
+    Apply deterministic post-processing to a raw continuous agent action.
+    Pure helper called by CarlaEnv._process_action().
+
+    Args:
+        action: sequence/np.array [throttle, brake, steer] in [0,1], [0,1], [-1,1]
+
+    Returns:
+        np.array [throttle, brake, steer] post-processed (float32)
+    """
+    throttle = float(np.clip(action[0], 0.0, 1.0))
+    brake = float(np.clip(action[1], 0.0, 1.0))
+    steer = float(np.clip(action[2], -1.0, 1.0))
+
+    # NET LONGITUDINAL CONTROL: the pedals combine into a net command, so a throttle+brake
+    # hedge resolves to its (weak) net effect instead of a free stop. Genuine braking still
+    # works (needed for map1's junctions); committing to throttle still drives.
+    net = throttle - brake
+    if net >= 0.0:
+        throttle, brake = net, 0.0
+        # Throttle floor: very small throttle doesn't overcome CARLA's dead-zone.
+        if 0.05 < throttle < 0.13:
+            throttle = 0.13
+    else:
+        throttle, brake = 0.0, -net
+
+    return np.array([throttle, brake, steer], dtype=np.float32)
 
 class CarlaEnv(gymnasium.Env):
     metadata = {"render_modes": ["human"], "render_fps": 60}
@@ -40,6 +72,7 @@ class CarlaEnv(gymnasium.Env):
     def __init__(self, map_path, walkers_count, vehicles_count, max_steps=40000, init_speed=0.5, action_mode="discrete",
                  random_ego_spawn=True, random_vehicle_spawn=True, smooth_steering=False, no_rendering=True):
         super(CarlaEnv, self).__init__()
+        _init_runtime_files()
 
         self.walkers_count = walkers_count
         self.vehicles_count = vehicles_count
@@ -243,23 +276,7 @@ class CarlaEnv(gymnasium.Env):
         Returns:
             np.array [throttle, brake, steer] post-processed
         """
-        throttle = float(np.clip(action[0], 0.0, 1.0))
-        brake = float(np.clip(action[1], 0.0, 1.0))
-        steer = float(np.clip(action[2], -1.0, 1.0))
-
-        # NET LONGITUDINAL CONTROL: the pedals combine into a net command, so a throttle+brake
-        # hedge resolves to its (weak) net effect instead of a free stop. Genuine braking still
-        # works (needed for map1's junctions); committing to throttle still drives.
-        net = throttle - brake
-        if net >= 0.0:
-            throttle, brake = net, 0.0
-            # Throttle floor: very small throttle doesn't overcome CARLA's dead-zone.
-            if 0.05 < throttle < 0.13:
-                throttle = 0.13
-        else:
-            throttle, brake = 0.0, -net
-
-        return np.array([throttle, brake, steer], dtype=np.float32)
+        return process_continuous_action(action)
         
     def step(self, action=None , new_action_mode =None): 
         prev_obs = self._get_observation()        

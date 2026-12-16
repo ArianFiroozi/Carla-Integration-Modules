@@ -50,9 +50,75 @@ STEER_STEP = 0.05
 MAX_STEER = 1.0         
 
 
+def compute_lead_vehicle_gap(
+    ego_loc_xy,
+    ego_fwd_xy,
+    other_locs_xy,
+    lat_halfwidth=config.PROXIMITY_LAT_HALFWIDTH_M,
+    max_dist=30.0,
+):
+    """
+    Pure math helper computing center-to-center longitudinal distance (m) to the
+    nearest vehicle ahead inside |lateral| < lat_halfwidth. Returns 999.0 if clear.
+    """
+    ex, ey = float(ego_loc_xy[0]), float(ego_loc_xy[1])
+    fx, fy = float(ego_fwd_xy[0]), float(ego_fwd_xy[1])
+    best = None
+    for ox, oy in other_locs_xy:
+        dx, dy = ox - ex, oy - ey
+        lon = dx * fx + dy * fy
+        lat = -dx * fy + dy * fx
+        if 0.0 < lon < max_dist and abs(lat) < lat_halfwidth:
+            if best is None or lon < best:
+                best = lon
+    return float(best) if best is not None else 999.0
+
+
+def compute_road_relative_pose(
+    vehicle_loc_xy,
+    car_fwd_xy,
+    wp_loc_xy,
+    wp_fwd_xy,
+    next_wp_fwd_xy=None,
+):
+    """
+    Pure math helper computing road-frame lateral offset, wrapped lane angle,
+    lateral side label, and optional 10 m curvature in degrees.
+    """
+    dx = float(vehicle_loc_xy[0]) - float(wp_loc_xy[0])
+    dy = float(vehicle_loc_xy[1]) - float(wp_loc_xy[1])
+    wfx, wfy = float(wp_fwd_xy[0]), float(wp_fwd_xy[1])
+    cfx, cfy = float(car_fwd_xy[0]), float(car_fwd_xy[1])
+
+    # In CARLA's left-handed frame, right unit vector is (-wp_fwd.y, wp_fwd.x).
+    lat_offset = -dx * wfy + dy * wfx
+    car_yaw = math.atan2(cfy, cfx)
+    road_yaw = math.atan2(wfy, wfx)
+    lane_angle = ((car_yaw - road_yaw + math.pi) % (2.0 * math.pi)) - math.pi
+
+    if lat_offset > 0.35:
+        side = "right"
+    elif lat_offset < -0.35:
+        side = "left"
+    else:
+        side = "center"
+
+    out = {
+        "lane_offset_m": round(float(lat_offset), 2),
+        "lane_angle_rad": round(float(lane_angle), 3),
+        "lateral_side": side,
+    }
+    if next_wp_fwd_xy is not None:
+        n_yaw = math.atan2(float(next_wp_fwd_xy[1]), float(next_wp_fwd_xy[0]))
+        curv_rad = ((n_yaw - road_yaw + math.pi) % (2.0 * math.pi)) - math.pi
+        out["road_curvature_deg_10m"] = round(float(math.degrees(curv_rad)), 1)
+    return out
+
+
 class VehicleController():
-    def __init__(self, world, vehicle=None):
+    def __init__(self, world, vehicle=None, cfg=None):
         self.world = world
+        self.cfg = cfg if cfg is not None else config
         self.blueprint_library = world.get_blueprint_library()
         self.vehicle = vehicle
         if vehicle is not None:
@@ -225,7 +291,7 @@ class VehicleController():
         self.prev_throttle = self.control.throttle
 
         # --- CALL THE COMPILER ---
-        reward , _ = compile_reward(info, config, is_tensor=False)
+        reward , _ = compile_reward(info, self.cfg, is_tensor=False)
         
         return reward, info
 
@@ -246,32 +312,21 @@ class VehicleController():
             if wp is not None:
                 wp_loc = wp.transform.location
                 wp_fwd = wp.transform.get_forward_vector()
-                dx = vehicle_loc.x - wp_loc.x
-                dy = vehicle_loc.y - wp_loc.y
-                # In CARLA's left-handed frame, right unit vector is (-wp_fwd.y, wp_fwd.x).
-                lat_offset = -dx * wp_fwd.y + dy * wp_fwd.x
                 car_fwd = ego_transform.get_forward_vector()
-                car_yaw = math.atan2(car_fwd.y, car_fwd.x)
-                road_yaw = math.atan2(wp_fwd.y, wp_fwd.x)
-                lane_angle = ((car_yaw - road_yaw + math.pi) % (2.0 * math.pi)) - math.pi
-
-                if lat_offset > 0.35:
-                    side = "right"
-                elif lat_offset < -0.35:
-                    side = "left"
-                else:
-                    side = "center"
-
-                ctx["lane_offset_m"] = round(float(lat_offset), 2)
-                ctx["lane_angle_rad"] = round(float(lane_angle), 3)
-                ctx["lateral_side"] = side
-
                 next_wps = wp.next(10.0)
+                next_fwd_xy = None
                 if next_wps:
                     n_fwd = next_wps[0].transform.get_forward_vector()
-                    n_yaw = math.atan2(n_fwd.y, n_fwd.x)
-                    curv_rad = ((n_yaw - road_yaw + math.pi) % (2.0 * math.pi)) - math.pi
-                    ctx["road_curvature_deg_10m"] = round(float(math.degrees(curv_rad)), 1)
+                    next_fwd_xy = (n_fwd.x, n_fwd.y)
+                ctx.update(
+                    compute_road_relative_pose(
+                        (vehicle_loc.x, vehicle_loc.y),
+                        (car_fwd.x, car_fwd.y),
+                        (wp_loc.x, wp_loc.y),
+                        (wp_fwd.x, wp_fwd.y),
+                        next_wp_fwd_xy=next_fwd_xy,
+                    )
+                )
         except Exception:
             pass
         return ctx
@@ -290,16 +345,14 @@ class VehicleController():
             tr = self.vehicle.get_transform()
             loc = tr.location
             fwd = tr.get_forward_vector()
-            best = None
-            for v in self._nearby_vehicles:
-                vloc = v.get_location()
-                dx, dy = vloc.x - loc.x, vloc.y - loc.y
-                lon = dx * fwd.x + dy * fwd.y            # distance ahead along heading
-                lat = -dx * fwd.y + dy * fwd.x           # lateral offset from heading axis
-                if 0.0 < lon < max_dist and abs(lat) < config.PROXIMITY_LAT_HALFWIDTH_M:
-                    if best is None or lon < best:
-                        best = lon
-            return float(best) if best is not None else 999.0
+            other_locs = [(v.get_location().x, v.get_location().y) for v in self._nearby_vehicles]
+            return compute_lead_vehicle_gap(
+                (loc.x, loc.y),
+                (fwd.x, fwd.y),
+                other_locs,
+                lat_halfwidth=self.cfg.PROXIMITY_LAT_HALFWIDTH_M,
+                max_dist=max_dist,
+            )
         except Exception:
             return 999.0   # actor churn mid-query: no penalty rather than a crashed step
 
