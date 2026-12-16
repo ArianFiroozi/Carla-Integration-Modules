@@ -41,8 +41,18 @@ python -m imitation.evaluate_imitation --exp_id <run> --episodes 20 --record [--
 # Training curves plot (headless, no TB server required)
 python scripts/plot_run.py [experiments/rl/sac/<run>]
 
-# Offline diagnostics unit & integration tests (no CARLA needed)
-python -m unittest discover -s tests -p "test_diagnostics*.py"
+# Full offline test suite (no CARLA needed; never writes to experiments/)
+pytest -m "not carla" -v
+
+# Live CARLA verification suite (serial-only; requires idle headless CARLA server)
+pytest -m carla -v [--carla-host 127.0.0.1 --carla-port 2000 --carla-tm-port 8000]
+
+# Save lightweight Markdown + JSON test reports to tests/reports/<name>.{md,json}
+pytest -m "not carla" --save-report --report-name offline_full_baseline -v
 ```
+
+### Automated Test Suite Conventions
+- **Offline vs. Live separation:** All live simulator tests carry `@pytest.mark.carla` (auto-skipped if CARLA is unreachable, safe-fail if another simulation is active or `pytest-xdist` parallel workers are used, and wrapped in actor-ownership cleanup that restores original world/TM settings).
+- **Strict-contract baselines:** Tracked reports under `tests/reports/` document confirmed pre-existing defects as failing contract tests; heavy live-CARLA traces go strictly to gitignored `extra_stats/test_runs/`.
 
 See [docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md) for the complete `.npz` telemetry schema and HUD legend.

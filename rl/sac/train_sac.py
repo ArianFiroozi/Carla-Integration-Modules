@@ -446,7 +446,7 @@ def load_specific_checkpoint(pkl_path, device):
         'checkpoint_state': checkpoint_state
     }
 
-def main():
+def main(argv=None, env_factory=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--map", type=str, default=cfg.CARLA_MAP_PATH)
     parser.add_argument("--vehicles", type=int, default=cfg.CARLA_VEHICLES,
@@ -458,7 +458,7 @@ def main():
     parser.add_argument("--resume", action="store_true",default=cfg.RESUME_CHECKPOINT, help="Resume from latest checkpoint")
     parser.add_argument("--resume-dir", type=str, default=None, help="Specific experiment directory to resume from")
     parser.add_argument("--branch-from", type=str, default=cfg.BRANCH_FROM, help="Path to a specific .pkl state to branch a NEW experiment from")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     # Passing --resume-dir clearly means "resume", so don't also require the separate
     # --resume flag (previously --resume-dir alone was silently ignored -> fresh start).
@@ -533,7 +533,8 @@ def main():
     print("!" * 60 + "\n")
     tb_writer.add_scalar("Config/carla_vehicles_actual", args.vehicles, 0)
 
-    env = CarlaEnv(
+    env_cls = CarlaEnv if env_factory is None else env_factory
+    env = env_cls(
         map_path=args.map,
         walkers_count=cfg.CARLA_WALKERS,
         vehicles_count=args.vehicles,

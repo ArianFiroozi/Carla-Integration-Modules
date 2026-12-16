@@ -41,7 +41,8 @@ def mtime(path):
     return datetime.datetime.fromtimestamp(Path(path).stat().st_mtime)
 
 
-def check_deps(allow_cpu):
+def check_deps(allow_cpu, cfg_obj=None):
+    c = cfg if cfg_obj is None else cfg_obj
     print("1. Python environment")
     for mod in ("carla", "gymnasium", "torch"):
         try:
@@ -51,53 +52,59 @@ def check_deps(allow_cpu):
             fail(f"import {mod} failed ({e}) - activate the training environment first")
     try:
         import torch
-        if str(cfg.DEVICE).startswith("cuda") and not torch.cuda.is_available():
-            fail(f"DEVICE={cfg.DEVICE} but torch.cuda.is_available() is False")
+        if str(c.DEVICE).startswith("cuda") and not torch.cuda.is_available():
+            fail(f"DEVICE={c.DEVICE} but torch.cuda.is_available() is False")
         elif not torch.cuda.is_available() and not allow_cpu:
             fail(f"no CUDA GPU visible to torch {torch.__version__} (a 1M-step run on CPU is far "
                  f"too slow). Install a CUDA build of torch, or pass --allow-cpu / set ALLOW_CPU=1")
         else:
-            ok(f"DEVICE={cfg.DEVICE} (torch {torch.__version__})")
+            ok(f"DEVICE={c.DEVICE} (torch {torch.__version__})")
     except Exception:
         pass
 
 
-def check_config():
+def check_config(cfg_obj=None, general_cfg=None):
+    c = cfg if cfg_obj is None else cfg_obj
+    g = general_config if general_cfg is None else general_cfg
     print("2. sac_config (fresh BC-initialized run)")
     expect = {"RESUME_CHECKPOINT": False, "BRANCH_FROM": None,
               "LOAD_BC_WEIGHTS": True, "PRELOAD_EXPERT_DATA": True}
     for key, want in expect.items():
-        got = getattr(cfg, key)
+        got = getattr(c, key)
         (ok if got == want else fail)(f"{key} = {got!r} (expected {want!r})")
-    ok(f"MAX_TRAIN_STEPS = {cfg.MAX_TRAIN_STEPS:,}")
-    ok(f"reward: PENALTY_LANE_INVASION={general_config.PENALTY_LANE_INVASION}, "
-       f"WEIGHT_CENTERING={general_config.WEIGHT_CENTERING}, "
-       f"PENALTY_STALLING={general_config.PENALTY_STALLING}")
+    ok(f"MAX_TRAIN_STEPS = {c.MAX_TRAIN_STEPS:,}")
+    ok(f"reward: PENALTY_LANE_INVASION={g.PENALTY_LANE_INVASION}, "
+       f"WEIGHT_CENTERING={g.WEIGHT_CENTERING}, "
+       f"PENALTY_STALLING={g.PENALTY_STALLING}")
 
 
-def check_bc():
+def check_bc(cfg_obj=None):
+    c = cfg if cfg_obj is None else cfg_obj
     print("3. BC checkpoint")
-    ckpt = Path(cfg.BC_CHECKPOINT_PATH)
+    ckpt = Path(c.BC_CHECKPOINT_PATH)
     if not ckpt.exists():
         fail(f"BC checkpoint missing: {ckpt}")
         return
     ok(f"{ckpt}")
     cfg_json = ckpt.parents[1] / "config.json"
     try:
-        stats = json.load(open(cfg_json)).get("dataset_meta", {}).get("normalization_stats")
+        with open(cfg_json, "r") as f:
+            stats = json.load(f).get("dataset_meta", {}).get("normalization_stats")
         (ok if stats else fail)(f"normalization stats in {cfg_json.name}: "
                                 f"{len(stats) if stats else 0} keys")
     except Exception as e:
         fail(f"cannot read {cfg_json}: {e}")
 
 
-def check_buffer(skip):
+def check_buffer(skip, cfg_obj=None, general_cfg=None):
+    c = cfg if cfg_obj is None else cfg_obj
+    g = general_config if general_cfg is None else general_cfg
     print("4. Replay-buffer preload")
-    buf = Path(cfg.COMPILED_DATASET_PATH)
+    buf = Path(c.COMPILED_DATASET_PATH)
     if not buf.exists():
         fail(f"buffer missing: {buf} - run scripts/rebuild_buffer.bat")
         return
-    reward_cfg = Path(general_config.__file__)
+    reward_cfg = Path(g.__file__)
     b, r = mtime(buf), mtime(reward_cfg)
     if b >= r:
         ok(f"buffer built {b:%Y-%m-%d %H:%M} (after reward config change {r:%Y-%m-%d %H:%M})")
@@ -109,17 +116,20 @@ def check_buffer(skip):
              f"(or pass --skip-buffer-check if the edit did not touch reward weights)")
 
 
-def check_carla(wait_s, ignore_sync):
-    print(f"5. CARLA server {CARLA_HOST}:{CARLA_PORT}")
-    try:
-        import carla
-    except Exception:
-        fail("carla module not importable - skipped server check")
-        return
+def check_carla(wait_s, ignore_sync, host=None, port=None, carla_mod=None):
+    h = CARLA_HOST if host is None else host
+    p = CARLA_PORT if port is None else port
+    print(f"5. CARLA server {h}:{p}")
+    if carla_mod is None:
+        try:
+            import carla as carla_mod
+        except Exception:
+            fail("carla module not importable - skipped server check")
+            return
     deadline = time.time() + wait_s
     while True:
         try:
-            client = carla.Client(CARLA_HOST, CARLA_PORT)
+            client = carla_mod.Client(h, p)
             client.set_timeout(10.0)
             version = client.get_server_version()
             settings = client.get_world().get_settings()
@@ -127,7 +137,7 @@ def check_carla(wait_s, ignore_sync):
         except Exception as e:
             if time.time() >= deadline:
                 fail(f"no CARLA server answering ({e}). Start: "
-                     f"CarlaUE4.exe -quality-level=Low -carla-rpc-port={CARLA_PORT}")
+                     f"CarlaUE4.exe -quality-level=Low -carla-rpc-port={p}")
                 return
             print(f"         waiting for CARLA... ({int(deadline - time.time())}s left)")
             time.sleep(5)
@@ -139,13 +149,14 @@ def check_carla(wait_s, ignore_sync):
         ok(f"synchronous_mode={settings.synchronous_mode} (env enables sync + no_rendering itself)")
 
 
-def main():
+def main(argv=None):
+    failures.clear()
     ap = argparse.ArgumentParser()
     ap.add_argument("--wait-carla", type=int, default=0, help="seconds to wait for the server")
     ap.add_argument("--skip-buffer-check", action="store_true")
     ap.add_argument("--ignore-sync", action="store_true")
     ap.add_argument("--allow-cpu", action="store_true")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     print("=" * 70 + "\nSAC PREFLIGHT\n" + "=" * 70)
     check_deps(args.allow_cpu)

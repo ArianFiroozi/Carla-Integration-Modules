@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-16 14:05:32",
-  "git_commit": "3e41f81",
+  "generated_at": "2026-12-16 16:36:33",
+  "git_commit": "b2acaca",
   "exit_status": 1,
   "environment": {
     "python": "3.8.10",
@@ -10,7 +10,6 @@
     "cuda_available": true
   },
   "cli_args": [
-    "--ignore=tests/test_live_carla_diagnostics.py",
     "-m",
     "not carla",
     "--save-report",
@@ -19,21 +18,21 @@
     "-v"
   ],
   "totals": {
-    "collected": 160,
-    "passed": 134,
-    "failed": 26,
+    "collected": 209,
+    "passed": 177,
+    "failed": 32,
     "error": 0,
     "skipped": 0,
     "xfailed": 0,
     "xpassed": 0,
-    "duration_s": 29.553
+    "duration_s": 79.501
   },
   "tests": [
     {
       "nodeid": "tests/test_bev_geometry.py::TestEgoAndNpcKinematics::test_ego_local_velocity_rotation[0.0-world_vel0-expected_local0]",
       "file": "tests/test_bev_geometry.py",
       "outcome": "passed",
-      "duration_s": 0.00476499999999902,
+      "duration_s": 0.0050312000000003465,
       "markers": [
         "parametrize",
         "unit"
@@ -46,7 +45,7 @@
       "nodeid": "tests/test_bev_geometry.py::TestEgoAndNpcKinematics::test_ego_local_velocity_rotation[90.0-world_vel1-expected_local1]",
       "file": "tests/test_bev_geometry.py",
       "outcome": "passed",
-      "duration_s": 0.00275530000000046,
+      "duration_s": 0.003488599999999842,
       "markers": [
         "parametrize",
         "unit"
@@ -59,7 +58,7 @@
       "nodeid": "tests/test_bev_geometry.py::TestEgoAndNpcKinematics::test_ego_local_velocity_rotation[-90.0-world_vel2-expected_local2]",
       "file": "tests/test_bev_geometry.py",
       "outcome": "passed",
-      "duration_s": 0.0026810999999993257,
+      "duration_s": 0.0031145999999999674,
       "markers": [
         "parametrize",
         "unit"
@@ -72,7 +71,7 @@
       "nodeid": "tests/test_bev_geometry.py::TestEgoAndNpcKinematics::test_ego_local_velocity_rotation[180.0-world_vel3-expected_local3]",
       "file": "tests/test_bev_geometry.py",
       "outcome": "passed",
-      "duration_s": 0.0031970000000001164,
+      "duration_s": 0.0032021000000002076,
       "markers": [
         "parametrize",
         "unit"
@@ -85,7 +84,7 @@
       "nodeid": "tests/test_bev_geometry.py::TestEgoAndNpcKinematics::test_ego_local_velocity_rotation[0.0-world_vel4-expected_local4]",
       "file": "tests/test_bev_geometry.py",
       "outcome": "passed",
-      "duration_s": 0.0030592000000000397,
+      "duration_s": 0.0026524999999999466,
       "markers": [
         "parametrize",
         "unit"
@@ -98,7 +97,7 @@
       "nodeid": "tests/test_bev_geometry.py::TestEgoAndNpcKinematics::test_ego_local_velocity_rotation[90.0-world_vel5-expected_local5]",
       "file": "tests/test_bev_geometry.py",
       "outcome": "passed",
-      "duration_s": 0.0027265000000014084,
+      "duration_s": 0.0030551999999985924,
       "markers": [
         "parametrize",
         "unit"
@@ -111,7 +110,7 @@
       "nodeid": "tests/test_bev_geometry.py::TestEgoAndNpcKinematics::test_ego_local_velocity_rotation[45.0-world_vel6-expected_local6]",
       "file": "tests/test_bev_geometry.py",
       "outcome": "passed",
-      "duration_s": 0.003023500000001178,
+      "duration_s": 0.0028876999999987163,
       "markers": [
         "parametrize",
         "unit"
@@ -124,7 +123,7 @@
       "nodeid": "tests/test_bev_geometry.py::TestEgoAndNpcKinematics::test_npc_velocity_rotation_and_out_of_bounds_clipping",
       "file": "tests/test_bev_geometry.py",
       "outcome": "passed",
-      "duration_s": 0.002665200000000034,
+      "duration_s": 0.0030596999999996655,
       "markers": [
         "unit"
       ],
@@ -136,7 +135,7 @@
       "nodeid": "tests/test_bev_geometry.py::TestEgoAndNpcKinematics::test_wall_sampling_uses_cell_centered_coordinates",
       "file": "tests/test_bev_geometry.py",
       "outcome": "passed",
-      "duration_s": 0.0033247999999996836,
+      "duration_s": 0.0036787000000000347,
       "markers": [
         "unit"
       ],
@@ -148,7 +147,7 @@
       "nodeid": "tests/test_bev_geometry.py::TestCellCenteredBevGridContract::test_left_right_symmetry_around_ego_column_5",
       "file": "tests/test_bev_geometry.py",
       "outcome": "failed",
-      "duration_s": 0.007213300000000977,
+      "duration_s": 0.007826499999999292,
       "markers": [
         "unit"
       ],
@@ -160,7 +159,7 @@
       "nodeid": "tests/test_bev_geometry.py::TestCellCenteredBevGridContract::test_npc_and_wall_cell_centers_agree",
       "file": "tests/test_bev_geometry.py",
       "outcome": "failed",
-      "duration_s": 0.007824799999999854,
+      "duration_s": 0.005193899999999196,
       "markers": [
         "unit"
       ],
@@ -172,7 +171,7 @@
       "nodeid": "tests/test_bev_geometry.py::TestCellCenteredBevGridContract::test_npc_ahead_at_1_2m_not_overwritten_by_ego_and_ego_speed_stays_clean",
       "file": "tests/test_bev_geometry.py",
       "outcome": "failed",
-      "duration_s": 0.0033010000000004425,
+      "duration_s": 0.002948400000000184,
       "markers": [
         "unit"
       ],
@@ -184,7 +183,7 @@
       "nodeid": "tests/test_bev_geometry.py::TestCellCenteredBevGridContract::test_two_npcs_in_same_cell_do_not_double_velocity",
       "file": "tests/test_bev_geometry.py",
       "outcome": "failed",
-      "duration_s": 0.0038981999999991856,
+      "duration_s": 0.0033015999999994605,
       "markers": [
         "unit"
       ],
@@ -196,7 +195,7 @@
       "nodeid": "tests/test_bev_geometry.py::TestLaneAndControllerGeometry::test_compute_lane_angle_and_wrapping",
       "file": "tests/test_bev_geometry.py",
       "outcome": "passed",
-      "duration_s": 0.0006758999999991744,
+      "duration_s": 0.0005125000000001378,
       "markers": [
         "unit"
       ],
@@ -208,7 +207,7 @@
       "nodeid": "tests/test_bev_geometry.py::TestLaneAndControllerGeometry::test_compute_lead_vehicle_gap",
       "file": "tests/test_bev_geometry.py",
       "outcome": "passed",
-      "duration_s": 0.0004201000000003674,
+      "duration_s": 0.00038870000000024163,
       "markers": [
         "unit"
       ],
@@ -220,7 +219,7 @@
       "nodeid": "tests/test_bev_geometry.py::TestLaneAndControllerGeometry::test_compute_road_relative_pose_signs_and_curvature",
       "file": "tests/test_bev_geometry.py",
       "outcome": "passed",
-      "duration_s": 0.0004016999999993942,
+      "duration_s": 0.000472500000000764,
       "markers": [
         "unit"
       ],
@@ -232,7 +231,7 @@
       "nodeid": "tests/test_bev_geometry.py::TestMap1XodrSanity::test_map1_xodr_structure_and_lane_widths",
       "file": "tests/test_bev_geometry.py",
       "outcome": "passed",
-      "duration_s": 0.009390899999998759,
+      "duration_s": 0.009215000000000195,
       "markers": [
         "dataset"
       ],
@@ -247,10 +246,190 @@
       "skip_reason": null
     },
     {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACCheckpointingAndCleanup::test_save_and_load_full_checkpoint_round_trip",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 1.4587683999999994,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACCheckpointingAndCleanup::test_save_full_checkpoint_never_raises_on_write_failure_and_cleans_tmp",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.022723499999999675,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACCheckpointingAndCleanup::test_save_full_checkpoint_degrades_gracefully_on_low_disk_space",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.054237800000000114,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACCheckpointingAndCleanup::test_load_full_checkpoint_falls_back_past_corrupt_and_unpaired_latest",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.05664300000000022,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACCheckpointingAndCleanup::test_load_specific_checkpoint_branching_and_missing_pair",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.05306010000000061,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACCheckpointingAndCleanup::test_cleanup_old_checkpoints_preserves_best_model_and_recent_pairs",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.0740647000000001,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACCheckpointingAndCleanup::test_cleanup_old_checkpoints_preserves_last_complete_pair_after_failed_state_save",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "failed",
+      "duration_s": 0.03338889999999939,
+      "markers": [],
+      "properties": {},
+      "failure_message": "AssertionError: cleanup_old_checkpoints(keep=1) pruned .pt and .pkl independently and deleted checkpoint_step_5000.pt, leaving zero resumable complete checkpoint pairs on disk",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACCheckpointingAndCleanup::test_load_norm_stats_from_bc_checkpoint_make_dir_and_save_config",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.034703899999999344,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACTrainingLoopAndResumeContracts::test_sac_resume_preserves_frozen_bc_anchor_and_trained_actor",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.1617253999999999,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACTrainingLoopAndResumeContracts::test_sac_resume_dir_without_resume_flag_resumes_existing_dir",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.15177680000000038,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACTrainingLoopAndResumeContracts::test_sac_resume_fails_fast_when_bc_anchor_checkpoint_missing",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.09324770000000093,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACTrainingLoopAndResumeContracts::test_sac_online_loop_does_not_mark_timeout_truncation_as_terminal_done",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.10797160000000083,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACTrainingLoopAndResumeContracts::test_sac_mid_episode_eval_does_not_corrupt_next_training_transition",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "failed",
+      "duration_s": 0.12275360000000113,
+      "markers": [],
+      "properties": {},
+      "failure_message": "AssertionError: Mid-episode eval corrupted replay transition across episodes: per-step |vx_s - vx_s'| = [0.0, 0.0, 0.0, 4.0, 0.0] (train_sac.py runs evaluate() on the shared env without resetting outer obs/episode state)",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestAWACCheckpointingAndTrainingLoopContracts::test_awac_save_and_load_full_checkpoint_happy_path_and_cleanup",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.05782809999999827,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestAWACCheckpointingAndTrainingLoopContracts::test_awac_load_full_checkpoint_falls_back_past_corrupt_and_unpaired_latest",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "failed",
+      "duration_s": 0.1792858000000006,
+      "markers": [],
+      "properties": {},
+      "failure_message": "_pickle.UnpicklingError: pickle data was truncated",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestAWACCheckpointingAndTrainingLoopContracts::test_awac_resume_dir_without_resume_flag_resumes_existing_dir",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "failed",
+      "duration_s": 0.11735209999999974,
+      "markers": [],
+      "properties": {},
+      "failure_message": "AssertionError: train_awac ignored --resume-dir without --resume and created a new directory: [WindowsPath('C:/Users/manih/AppData/Local/Temp/pytest-of-manih/pytest-13/test_awac_resume_dir_without_r0/awac_runs/2026-01-04_00-00-00_awac_Existing'), WindowsPath('C:/Users/manih/AppData/Local/Temp/pytest-of-manih/pytest-13/test_awac_resume_dir_without_r0/awac_runs/2026-12-16_16-35-15_awac_Mani')]",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestAWACCheckpointingAndTrainingLoopContracts::test_awac_resume_restores_rng_state",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "failed",
+      "duration_s": 0.1043632999999975,
+      "markers": [],
+      "properties": {},
+      "failure_message": "AssertionError: train_awac resume did not restore Python RNG state (0.12049047611259744 != 0.41661987254534116)",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestAWACCheckpointingAndTrainingLoopContracts::test_awac_online_loop_does_not_mark_timeout_truncation_as_terminal_done",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "failed",
+      "duration_s": 0.10343870000000166,
+      "markers": [],
+      "properties": {},
+      "failure_message": "AssertionError: train_awac stored done=1.0 on max-steps timeout truncation (got [0.0, 0.0, 1.0, 0.0, 1.0]); train_awac.py:355 sets `done = terminated or truncated` instead of `done = terminated`",
+      "skip_reason": null
+    },
+    {
       "nodeid": "tests/test_diagnostics_pipeline.py::TestDiagnosticsPipelineOffline::test_cli_help_flags",
       "file": "tests/test_diagnostics_pipeline.py",
       "outcome": "passed",
-      "duration_s": 9.2258907,
+      "duration_s": 9.7869829,
       "markers": [],
       "properties": {},
       "failure_message": null,
@@ -260,7 +439,7 @@
       "nodeid": "tests/test_diagnostics_pipeline.py::TestDiagnosticsPipelineOffline::test_ffmpeg_h264_recorder",
       "file": "tests/test_diagnostics_pipeline.py",
       "outcome": "passed",
-      "duration_s": 0.3385389000000032,
+      "duration_s": 0.3339412000000017,
       "markers": [],
       "properties": {},
       "failure_message": null,
@@ -270,7 +449,7 @@
       "nodeid": "tests/test_diagnostics_pipeline.py::TestDiagnosticsPipelineOffline::test_full_telemetry_diagnose_eval_end_to_end",
       "file": "tests/test_diagnostics_pipeline.py",
       "outcome": "passed",
-      "duration_s": 4.1048548,
+      "duration_s": 3.937128699999999,
       "markers": [],
       "properties": {},
       "failure_message": null,
@@ -280,7 +459,7 @@
       "nodeid": "tests/test_diagnostics_pipeline.py::TestDiagnosticsPipelineOffline::test_hud_renderer_and_bev_panel",
       "file": "tests/test_diagnostics_pipeline.py",
       "outcome": "passed",
-      "duration_s": 0.023532400000000564,
+      "duration_s": 0.020601300000006262,
       "markers": [],
       "properties": {},
       "failure_message": null,
@@ -290,7 +469,7 @@
       "nodeid": "tests/test_diagnostics_pipeline.py::TestDiagnosticsPipelineOffline::test_parse_video_res",
       "file": "tests/test_diagnostics_pipeline.py",
       "outcome": "passed",
-      "duration_s": 0.0004856000000046379,
+      "duration_s": 0.0005372000000001265,
       "markers": [],
       "properties": {},
       "failure_message": null,
@@ -300,7 +479,7 @@
       "nodeid": "tests/test_diagnostics_pipeline.py::TestDiagnosticsPipelineOffline::test_raw_spatial_flrb_ordering",
       "file": "tests/test_diagnostics_pipeline.py",
       "outcome": "passed",
-      "duration_s": 0.0006220999999975163,
+      "duration_s": 0.0005813000000003399,
       "markers": [],
       "properties": {},
       "failure_message": null,
@@ -310,7 +489,7 @@
       "nodeid": "tests/test_diagnostics_pipeline.py::TestDiagnosticsPipelineOffline::test_xodr_offline_parser",
       "file": "tests/test_diagnostics_pipeline.py",
       "outcome": "passed",
-      "duration_s": 0.004895400000002326,
+      "duration_s": 0.004778000000001725,
       "markers": [],
       "properties": {},
       "failure_message": null,
@@ -320,7 +499,7 @@
       "nodeid": "tests/test_networks_and_bc.py::TestFeatureExtractorAndHeads::test_feature_extractor_shapes_and_gradients[5-2]",
       "file": "tests/test_networks_and_bc.py",
       "outcome": "passed",
-      "duration_s": 0.022497499999996506,
+      "duration_s": 0.011778699999993592,
       "markers": [
         "parametrize",
         "unit",
@@ -334,7 +513,7 @@
       "nodeid": "tests/test_networks_and_bc.py::TestFeatureExtractorAndHeads::test_feature_extractor_shapes_and_gradients[15-2]",
       "file": "tests/test_networks_and_bc.py",
       "outcome": "passed",
-      "duration_s": 0.013183100000002668,
+      "duration_s": 0.008451400000001996,
       "markers": [
         "parametrize",
         "unit",
@@ -348,7 +527,7 @@
       "nodeid": "tests/test_networks_and_bc.py::TestFeatureExtractorAndHeads::test_feature_extractor_shapes_and_gradients[5-0]",
       "file": "tests/test_networks_and_bc.py",
       "outcome": "passed",
-      "duration_s": 0.0131217999999933,
+      "duration_s": 0.008653800000001155,
       "markers": [
         "parametrize",
         "unit",
@@ -362,7 +541,7 @@
       "nodeid": "tests/test_networks_and_bc.py::TestFeatureExtractorAndHeads::test_feature_extractor_dropout_behavior",
       "file": "tests/test_networks_and_bc.py",
       "outcome": "passed",
-      "duration_s": 0.03869569999999811,
+      "duration_s": 0.025800099999997883,
       "markers": [
         "unit",
         "usefixtures"
@@ -375,7 +554,7 @@
       "nodeid": "tests/test_networks_and_bc.py::TestFeatureExtractorAndHeads::test_continuous_and_gaussian_heads_shapes_clamping_and_gradients[False]",
       "file": "tests/test_networks_and_bc.py",
       "outcome": "passed",
-      "duration_s": 0.011144200000000382,
+      "duration_s": 0.008012600000000702,
       "markers": [
         "parametrize",
         "unit",
@@ -389,7 +568,7 @@
       "nodeid": "tests/test_networks_and_bc.py::TestFeatureExtractorAndHeads::test_continuous_and_gaussian_heads_shapes_clamping_and_gradients[True]",
       "file": "tests/test_networks_and_bc.py",
       "outcome": "passed",
-      "duration_s": 0.012593400000000088,
+      "duration_s": 0.007044499999999232,
       "markers": [
         "parametrize",
         "unit",
@@ -403,7 +582,7 @@
       "nodeid": "tests/test_networks_and_bc.py::TestFeatureExtractorAndHeads::test_discrete_actor_head_shapes_and_gradients",
       "file": "tests/test_networks_and_bc.py",
       "outcome": "passed",
-      "duration_s": 0.009821899999998607,
+      "duration_s": 0.005859399999998516,
       "markers": [
         "unit",
         "usefixtures"
@@ -416,7 +595,7 @@
       "nodeid": "tests/test_networks_and_bc.py::TestFeatureExtractorAndHeads::test_gaussian_head_shared_and_decoupled_init_log_std_to_configured_bias",
       "file": "tests/test_networks_and_bc.py",
       "outcome": "failed",
-      "duration_s": 0.010833500000003937,
+      "duration_s": 0.008417300000001404,
       "markers": [
         "unit",
         "usefixtures"
@@ -429,7 +608,7 @@
       "nodeid": "tests/test_networks_and_bc.py::TestImitationPolicyAndNLL::test_imitation_policy_discrete_and_continuous_bounds_and_gradients",
       "file": "tests/test_networks_and_bc.py",
       "outcome": "passed",
-      "duration_s": 0.023439200000005656,
+      "duration_s": 0.0198567999999959,
       "markers": [
         "unit",
         "usefixtures"
@@ -442,7 +621,7 @@
       "nodeid": "tests/test_networks_and_bc.py::TestImitationPolicyAndNLL::test_squashed_gaussian_nll_analytical_formula_and_boundary_stability",
       "file": "tests/test_networks_and_bc.py",
       "outcome": "passed",
-      "duration_s": 0.006283500000002107,
+      "duration_s": 0.004637899999995199,
       "markers": [
         "unit",
         "usefixtures"
@@ -455,7 +634,7 @@
       "nodeid": "tests/test_networks_and_bc.py::TestImitationPolicyAndNLL::test_squashed_gaussian_nll_integrates_to_one_over_action_interval",
       "file": "tests/test_networks_and_bc.py",
       "outcome": "passed",
-      "duration_s": 0.00551200000000307,
+      "duration_s": 0.0035739000000027943,
       "markers": [
         "unit",
         "usefixtures"
@@ -468,7 +647,7 @@
       "nodeid": "tests/test_networks_and_bc.py::TestGaussianAndDiscreteBCContracts::test_gaussian_bc_pipeline_can_represent_low_throttle_targets",
       "file": "tests/test_networks_and_bc.py",
       "outcome": "failed",
-      "duration_s": 2.1426061999999995,
+      "duration_s": 0.38771870000000064,
       "markers": [
         "unit",
         "usefixtures"
@@ -481,7 +660,7 @@
       "nodeid": "tests/test_networks_and_bc.py::TestGaussianAndDiscreteBCContracts::test_gaussian_bc_eval_avg_std_respects_configured_std_bounds",
       "file": "tests/test_networks_and_bc.py",
       "outcome": "failed",
-      "duration_s": 0.01772360000000006,
+      "duration_s": 0.008750600000002606,
       "markers": [
         "unit",
         "usefixtures"
@@ -494,7 +673,7 @@
       "nodeid": "tests/test_networks_and_bc.py::TestGaussianAndDiscreteBCContracts::test_gaussian_bc_with_weighted_loss_computes_scalar_loss",
       "file": "tests/test_networks_and_bc.py",
       "outcome": "failed",
-      "duration_s": 0.013909500000000463,
+      "duration_s": 0.0076295000000037305,
       "markers": [
         "unit",
         "usefixtures"
@@ -507,7 +686,7 @@
       "nodeid": "tests/test_networks_and_bc.py::TestGaussianAndDiscreteBCContracts::test_build_bc_model_discrete_returns_discrete_actor_head",
       "file": "tests/test_networks_and_bc.py",
       "outcome": "failed",
-      "duration_s": 0.009489300000002032,
+      "duration_s": 0.005288600000000088,
       "markers": [
         "unit",
         "usefixtures"
@@ -520,7 +699,7 @@
       "nodeid": "tests/test_networks_and_bc.py::TestGaussianAndDiscreteBCContracts::test_discrete_train_and_eval_epoch_smoke",
       "file": "tests/test_networks_and_bc.py",
       "outcome": "passed",
-      "duration_s": 0.03201769999999726,
+      "duration_s": 0.019189600000000695,
       "markers": [
         "unit",
         "usefixtures"
@@ -533,7 +712,7 @@
       "nodeid": "tests/test_networks_and_bc.py::TestGaussianAndDiscreteBCContracts::test_compute_class_weights_inverse_frequency_and_unit_mean",
       "file": "tests/test_networks_and_bc.py",
       "outcome": "passed",
-      "duration_s": 0.005989899999999437,
+      "duration_s": 0.0032642000000002724,
       "markers": [
         "unit",
         "usefixtures"
@@ -546,7 +725,7 @@
       "nodeid": "tests/test_networks_and_bc.py::TestGaussianAndDiscreteBCContracts::test_split_dataset_deterministic_and_disjoint",
       "file": "tests/test_networks_and_bc.py",
       "outcome": "passed",
-      "duration_s": 0.006463499999998845,
+      "duration_s": 0.004219000000002637,
       "markers": [
         "unit",
         "usefixtures"
@@ -559,7 +738,7 @@
       "nodeid": "tests/test_networks_and_bc.py::TestGaussianAndDiscreteBCContracts::test_validate_dataset_config_rejects_mode_mismatch",
       "file": "tests/test_networks_and_bc.py",
       "outcome": "passed",
-      "duration_s": 0.006031700000004747,
+      "duration_s": 0.0030037999999983356,
       "markers": [
         "unit",
         "usefixtures"
@@ -572,7 +751,7 @@
       "nodeid": "tests/test_networks_and_bc.py::TestGaussianAndDiscreteBCContracts::test_import_train_bc_has_no_rng_side_effect",
       "file": "tests/test_networks_and_bc.py",
       "outcome": "passed",
-      "duration_s": 5.020309299999997,
+      "duration_s": 4.6350072,
       "markers": [
         "unit",
         "usefixtures"
@@ -585,7 +764,7 @@
       "nodeid": "tests/test_networks_and_bc.py::TestContinuousBCLearningSignal::test_continuous_bc_overfits_synthetic_dataset",
       "file": "tests/test_networks_and_bc.py",
       "outcome": "passed",
-      "duration_s": 0.24666209999999822,
+      "duration_s": 0.29397769999999923,
       "markers": [
         "integration",
         "usefixtures"
@@ -598,7 +777,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[True-True-z_score]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.017343300000000283,
+      "duration_s": 0.014932800000003965,
       "markers": [
         "integration",
         "parametrize",
@@ -613,7 +792,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[True-True-min_max]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.015236099999999198,
+      "duration_s": 0.016712999999999312,
       "markers": [
         "integration",
         "parametrize",
@@ -628,7 +807,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[True-True-fixed]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.01481019999999944,
+      "duration_s": 0.01603839999999579,
       "markers": [
         "integration",
         "parametrize",
@@ -643,7 +822,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[True-False-z_score]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.014961899999999417,
+      "duration_s": 0.016214399999999074,
       "markers": [
         "integration",
         "parametrize",
@@ -658,7 +837,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[True-False-min_max]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.014157600000004322,
+      "duration_s": 0.01506109999999694,
       "markers": [
         "integration",
         "parametrize",
@@ -673,7 +852,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[True-False-fixed]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.015208499999999958,
+      "duration_s": 0.014732500000000925,
       "markers": [
         "integration",
         "parametrize",
@@ -688,7 +867,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[False-True-z_score]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.015388999999998987,
+      "duration_s": 0.015236599999997935,
       "markers": [
         "integration",
         "parametrize",
@@ -703,7 +882,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[False-True-min_max]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.015414600000003276,
+      "duration_s": 0.015219100000003039,
       "markers": [
         "integration",
         "parametrize",
@@ -718,7 +897,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[False-True-fixed]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.013673900000000572,
+      "duration_s": 0.015052300000000685,
       "markers": [
         "integration",
         "parametrize",
@@ -733,7 +912,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[False-False-z_score]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.01385660000000044,
+      "duration_s": 0.014440300000003958,
       "markers": [
         "integration",
         "parametrize",
@@ -748,7 +927,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[False-False-min_max]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.014223600000004666,
+      "duration_s": 0.01584980000000158,
       "markers": [
         "integration",
         "parametrize",
@@ -763,7 +942,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_matches_bc_dataset_continuous[False-False-fixed]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.013701799999999764,
+      "duration_s": 0.015650099999994893,
       "markers": [
         "integration",
         "parametrize",
@@ -778,7 +957,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_zero_std_and_explicit_empty_norm_stats_safe",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.018292500000001155,
+      "duration_s": 0.009464999999998724,
       "markers": [
         "integration"
       ],
@@ -790,7 +969,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestTrainEvalObservationParity::test_wrapper_preprocess_mutates_presence_in_place_and_map_action_respects_cfg",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.0006175000000006037,
+      "duration_s": 0.0007571000000012873,
       "markers": [
         "integration"
       ],
@@ -802,7 +981,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestObsHistoryStacking::test_initial_padding_fifo_shift_and_reset[1]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.000751100000002225,
+      "duration_s": 0.0006824000000023034,
       "markers": [
         "parametrize",
         "unit"
@@ -815,7 +994,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestObsHistoryStacking::test_initial_padding_fifo_shift_and_reset[3]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.0009648999999996022,
+      "duration_s": 0.000966399999995815,
       "markers": [
         "parametrize",
         "unit"
@@ -828,7 +1007,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestSpatialDistancesContract::test_cross_module_spatial_distance_parity",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.011786799999999431,
+      "duration_s": 0.0067392999999995595,
       "markers": [
         "unit"
       ],
@@ -840,7 +1019,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestSpatialDistancesContract::test_clear_road_distance_must_not_be_smaller_than_far_obstacle",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "failed",
-      "duration_s": 0.0007083000000029926,
+      "duration_s": 0.000720700000002239,
       "markers": [
         "unit"
       ],
@@ -852,7 +1031,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_as_designed[raw0-expected0]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.0008100999999989256,
+      "duration_s": 0.0007072000000007961,
       "markers": [
         "parametrize",
         "unit"
@@ -865,7 +1044,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_as_designed[raw1-expected1]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.0006494999999979711,
+      "duration_s": 0.0005792000000006681,
       "markers": [
         "parametrize",
         "unit"
@@ -878,7 +1057,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_as_designed[raw2-expected2]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.0006272000000038247,
+      "duration_s": 0.0005608000000023594,
       "markers": [
         "parametrize",
         "unit"
@@ -891,7 +1070,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_as_designed[raw3-expected3]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.0006185999999992475,
+      "duration_s": 0.0005469000000033475,
       "markers": [
         "parametrize",
         "unit"
@@ -904,7 +1083,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_as_designed[raw4-expected4]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.0006730000000025882,
+      "duration_s": 0.0006772999999995477,
       "markers": [
         "parametrize",
         "unit"
@@ -917,7 +1096,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_as_designed[raw5-expected5]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.0006356999999965751,
+      "duration_s": 0.0008133000000007939,
       "markers": [
         "parametrize",
         "unit"
@@ -930,7 +1109,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_as_designed[raw6-expected6]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.0006234000000020501,
+      "duration_s": 0.0006264000000015812,
       "markers": [
         "parametrize",
         "unit"
@@ -943,7 +1122,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_as_designed[raw7-expected7]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.000693000000001831,
+      "duration_s": 0.0005531999999988102,
       "markers": [
         "parametrize",
         "unit"
@@ -956,7 +1135,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_as_designed[raw8-expected8]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.000760800000005446,
+      "duration_s": 0.0008102000000000942,
       "markers": [
         "parametrize",
         "unit"
@@ -969,7 +1148,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_as_designed[raw9-expected9]",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.0007843999999970208,
+      "duration_s": 0.0008224999999981719,
       "markers": [
         "parametrize",
         "unit"
@@ -982,7 +1161,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_env_process_continuous_action_float32_0_05_edge_case",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.0004898000000039815,
+      "duration_s": 0.0004767999999977235,
       "markers": [
         "unit"
       ],
@@ -994,7 +1173,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_bc_process_actions_np_current_frozen_behavior",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.0006855000000030032,
+      "duration_s": 0.0006169000000006974,
       "markers": [
         "unit"
       ],
@@ -1006,7 +1185,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestActionProcessingFrozenContracts::test_read_only_action_processing_divergence_audit",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.001659700000001152,
+      "duration_s": 0.0014383000000002255,
       "markers": [
         "unit"
       ],
@@ -1135,7 +1314,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestBuildDatasetPipeline::test_wrap_remap_validate_and_masked_norm_stats",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "passed",
-      "duration_s": 0.001536700000002611,
+      "duration_s": 0.0013085000000003788,
       "markers": [
         "integration"
       ],
@@ -1147,7 +1326,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestBuildDatasetPipeline::test_pass_b_rl_compilation_keeps_terminal_crashes_and_has_no_unwritten_rows",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "failed",
-      "duration_s": 0.032269399999997006,
+      "duration_s": 0.025996599999999148,
       "markers": [
         "integration"
       ],
@@ -1159,7 +1338,7 @@
       "nodeid": "tests/test_obs_and_action_parity.py::TestBuildDatasetPipeline::test_mirror_augmentation_continuous_and_pass_b_contract",
       "file": "tests/test_obs_and_action_parity.py",
       "outcome": "failed",
-      "duration_s": 0.0014502999999983501,
+      "duration_s": 0.0018975999999994997,
       "markers": [
         "integration"
       ],
@@ -1171,7 +1350,7 @@
       "nodeid": "tests/test_offline_rl_and_dagger.py::TestAWACAgentContracts::test_awac_nll_parity_and_outlier_clamping",
       "file": "tests/test_offline_rl_and_dagger.py",
       "outcome": "passed",
-      "duration_s": 0.0048495000000023936,
+      "duration_s": 0.0035318999999987,
       "markers": [
         "unit",
         "usefixtures"
@@ -1184,7 +1363,7 @@
       "nodeid": "tests/test_offline_rl_and_dagger.py::TestAWACAgentContracts::test_awac_update_warmup_gating_and_save_load_roundtrip",
       "file": "tests/test_offline_rl_and_dagger.py",
       "outcome": "passed",
-      "duration_s": 0.1028400999999981,
+      "duration_s": 0.10514729999999872,
       "markers": [
         "unit",
         "usefixtures"
@@ -1197,7 +1376,7 @@
       "nodeid": "tests/test_offline_rl_and_dagger.py::TestAWACAgentContracts::test_awac_critic_target_soft_updates_during_warmup",
       "file": "tests/test_offline_rl_and_dagger.py",
       "outcome": "failed",
-      "duration_s": 0.08131960000000049,
+      "duration_s": 0.08405209999999741,
       "markers": [
         "unit",
         "usefixtures"
@@ -1210,7 +1389,7 @@
       "nodeid": "tests/test_offline_rl_and_dagger.py::TestAWACAgentContracts::test_awac_online_actor_and_critic_have_zero_dropout_in_train_mode",
       "file": "tests/test_offline_rl_and_dagger.py",
       "outcome": "failed",
-      "duration_s": 0.027739300000000355,
+      "duration_s": 0.022774599999998202,
       "markers": [
         "unit",
         "usefixtures"
@@ -1223,7 +1402,7 @@
       "nodeid": "tests/test_offline_rl_and_dagger.py::TestAWACAgentContracts::test_awac_critic_target_is_deterministic_eval_mode",
       "file": "tests/test_offline_rl_and_dagger.py",
       "outcome": "failed",
-      "duration_s": 0.016048400000002516,
+      "duration_s": 0.014099599999997992,
       "markers": [
         "unit",
         "usefixtures"
@@ -1236,7 +1415,7 @@
       "nodeid": "tests/test_offline_rl_and_dagger.py::TestAWACRealBCHandoff::test_real_bc_checkpoint_loads_into_awac_with_eval_parity",
       "file": "tests/test_offline_rl_and_dagger.py",
       "outcome": "passed",
-      "duration_s": 0.035479299999995106,
+      "duration_s": 0.034609499999998405,
       "markers": [
         "dataset",
         "usefixtures"
@@ -1251,7 +1430,7 @@
       "nodeid": "tests/test_offline_rl_and_dagger.py::TestIQLAgentAndBufferContracts::test_expectile_loss_symmetry_and_asymmetry",
       "file": "tests/test_offline_rl_and_dagger.py",
       "outcome": "passed",
-      "duration_s": 0.0050572000000030926,
+      "duration_s": 0.0033789999999989107,
       "markers": [
         "unit",
         "usefixtures"
@@ -1264,7 +1443,7 @@
       "nodeid": "tests/test_offline_rl_and_dagger.py::TestIQLAgentAndBufferContracts::test_iql_update_target_soft_update_save_and_dual_config_injection",
       "file": "tests/test_offline_rl_and_dagger.py",
       "outcome": "passed",
-      "duration_s": 0.0796734999999984,
+      "duration_s": 0.08059610000000106,
       "markers": [
         "unit",
         "usefixtures"
@@ -1277,7 +1456,7 @@
       "nodeid": "tests/test_offline_rl_and_dagger.py::TestIQLAgentAndBufferContracts::test_iql_value_target_computation_is_deterministic",
       "file": "tests/test_offline_rl_and_dagger.py",
       "outcome": "failed",
-      "duration_s": 0.06899100000000047,
+      "duration_s": 0.06155580000000427,
       "markers": [
         "unit",
         "usefixtures"
@@ -1290,7 +1469,7 @@
       "nodeid": "tests/test_offline_rl_and_dagger.py::TestIQLAgentAndBufferContracts::test_iql_populate_buffer_retains_terminal_crash_and_preserves_timeout_bootstrap",
       "file": "tests/test_offline_rl_and_dagger.py",
       "outcome": "failed",
-      "duration_s": 0.10022309999999734,
+      "duration_s": 0.1055702000000025,
       "markers": [
         "unit",
         "usefixtures"
@@ -1303,7 +1482,7 @@
       "nodeid": "tests/test_offline_rl_and_dagger.py::TestIQLDatasetContracts::test_iql_configured_data_dir_actions_match_agent_action_dim",
       "file": "tests/test_offline_rl_and_dagger.py",
       "outcome": "failed",
-      "duration_s": 0.0071857000000044025,
+      "duration_s": 0.006447699999998946,
       "markers": [
         "dataset",
         "usefixtures"
@@ -1321,7 +1500,7 @@
       "nodeid": "tests/test_offline_rl_and_dagger.py::TestIQLDatasetContracts::test_real_bc_checkpoint_loads_into_iql_with_eval_parity",
       "file": "tests/test_offline_rl_and_dagger.py",
       "outcome": "passed",
-      "duration_s": 0.03434470000000189,
+      "duration_s": 0.03506310000000212,
       "markers": [
         "dataset",
         "usefixtures"
@@ -1336,7 +1515,7 @@
       "nodeid": "tests/test_offline_rl_and_dagger.py::TestIQLExpectileConvergence::test_iql_value_net_converges_to_analytical_0_7_expectile",
       "file": "tests/test_offline_rl_and_dagger.py",
       "outcome": "passed",
-      "duration_s": 0.47994759999999914,
+      "duration_s": 0.4783975999999974,
       "markers": [
         "integration",
         "usefixtures"
@@ -1349,7 +1528,7 @@
       "nodeid": "tests/test_offline_rl_and_dagger.py::TestImitationControllerOffline::test_imitation_controller_loads_real_bc_checkpoint_and_action_modes",
       "file": "tests/test_offline_rl_and_dagger.py",
       "outcome": "passed",
-      "duration_s": 0.03816459999999822,
+      "duration_s": 0.03792110000000193,
       "markers": [
         "dataset",
         "usefixtures"
@@ -1362,7 +1541,7 @@
       "nodeid": "tests/test_offline_rl_and_dagger.py::TestEnsembleDAggerImportSafety::test_import_train_interactive_dagger_has_no_fs_or_rng_side_effects",
       "file": "tests/test_offline_rl_and_dagger.py",
       "outcome": "passed",
-      "duration_s": 3.4176393000000083,
+      "duration_s": 3.2132887999999937,
       "markers": [
         "unit",
         "usefixtures"
@@ -1375,7 +1554,7 @@
       "nodeid": "tests/test_offline_rl_and_dagger.py::TestEnsembleDAggerOffline::test_ensemble_dagger_init_predict_warmup_save_load_and_dump",
       "file": "tests/test_offline_rl_and_dagger.py",
       "outcome": "passed",
-      "duration_s": 0.13364350000000513,
+      "duration_s": 0.12401969999999807,
       "markers": [
         "integration",
         "usefixtures"
@@ -1388,7 +1567,7 @@
       "nodeid": "tests/test_offline_rl_and_dagger.py::TestEnsembleDAggerOffline::test_dagger_export_for_sac_loads_into_sac_agent_with_eval_parity",
       "file": "tests/test_offline_rl_and_dagger.py",
       "outcome": "passed",
-      "duration_s": 0.054823399999996525,
+      "duration_s": 0.04339009999999632,
       "markers": [
         "integration",
         "usefixtures"
@@ -1401,7 +1580,7 @@
       "nodeid": "tests/test_offline_rl_and_dagger.py::TestOfflineRLCUDA::test_awac_and_iql_cuda_update_smoke",
       "file": "tests/test_offline_rl_and_dagger.py",
       "outcome": "passed",
-      "duration_s": 0.6725247999999908,
+      "duration_s": 0.7289744000000056,
       "markers": [
         "integration",
         "skipif",
@@ -1412,10 +1591,358 @@
       "skip_reason": null
     },
     {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestSACPreflightChecks::test_preflight_passes_with_valid_config_bc_fresh_buffer_and_idle_carla",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.009619800000002954,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestSACPreflightChecks::test_preflight_fails_when_config_is_not_fresh_bc_run[RESUME_CHECKPOINT-True]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.009156499999996015,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestSACPreflightChecks::test_preflight_fails_when_config_is_not_fresh_bc_run[BRANCH_FROM-some_ckpt.pkl]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.006828300000009335,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestSACPreflightChecks::test_preflight_fails_when_config_is_not_fresh_bc_run[LOAD_BC_WEIGHTS-False]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.00820860000000323,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestSACPreflightChecks::test_preflight_fails_when_config_is_not_fresh_bc_run[PRELOAD_EXPERT_DATA-False]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.00770710000000463,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestSACPreflightChecks::test_preflight_fails_when_bc_checkpoint_or_norm_stats_missing",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.009005999999999403,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestSACPreflightChecks::test_preflight_buffer_staleness_check_and_skip_override",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.008014599999995653,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestSACPreflightChecks::test_preflight_carla_sync_wedged_and_ignore_sync_override",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.0006770999999901051,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestSACPreflightChecks::test_preflight_cpu_check_and_allow_cpu_override",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.000801700000003791,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestSACPreflightChecks::test_preflight_main_resets_failures_across_repeated_invocations",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.009197700000001419,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestUtilitiesAndPlotRun::test_seed_everything_reproduces_python_numpy_and_torch_streams",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.006769299999994871,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestUtilitiesAndPlotRun::test_get_experiment_creator_env_override_and_fallback",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.0006298000000057868,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestUtilitiesAndPlotRun::test_experiment_logger_directory_layout_config_and_jsonl_logs",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.07664680000000601,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestUtilitiesAndPlotRun::test_copy_tensorboard_logs_preserves_directory_structure_and_filters_tfevents",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.03846510000000336,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestUtilitiesAndPlotRun::test_plot_run_renders_png_from_synthetic_tensorboard_events",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 1.9223735999999931,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestUtilitiesAndPlotRun::test_eval_script_path_resolution_helpers",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.02036189999999749,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[rl.sac.preflight]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 3.2086656999999974,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[rl.sac.train_sac]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 3.6576411999999934,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[rl.sac.evaluate_sac]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 4.655439600000001,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[rl.reward_verifier]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 4.449887699999998,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[offline_rl.awac.train_awac]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 3.2666307999999944,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[offline_rl.iql.evaluate_iql]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 3.4696292,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[offline_rl.record_fake_demos]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 3.0824936000000065,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[imitation.build_dataset]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 3.6857796999999977,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[imitation.train_bc]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 4.595437199999992,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[imitation.evaluate_imitation]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 3.368444199999985,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[imitation.train_interactive_dagger]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 3.4218065000000024,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[imitation.inspect_demo]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 3.689422999999991,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[diagnose_eval.py]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.8755134999999967,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[plot_run.py]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 1.181918699999997,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[copy_tensorboard_logs.py]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.13587440000000583,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
       "nodeid": "tests/test_replay_buffer.py::TestOnlineReplayBuffer::test_circular_fifo_wraparound_and_sample_shapes",
       "file": "tests/test_replay_buffer.py",
       "outcome": "passed",
-      "duration_s": 0.001035100000002842,
+      "duration_s": 0.0008451000000064823,
       "markers": [
         "unit"
       ],
@@ -1427,7 +1954,7 @@
       "nodeid": "tests/test_replay_buffer.py::TestOnlineReplayBuffer::test_dual_source_sampling_ratios_and_fallbacks",
       "file": "tests/test_replay_buffer.py",
       "outcome": "passed",
-      "duration_s": 0.01814939999999865,
+      "duration_s": 0.01639209999999025,
       "markers": [
         "unit"
       ],
@@ -1439,7 +1966,7 @@
       "nodeid": "tests/test_replay_buffer.py::TestOfflineReplayLoadingContracts::test_load_offline_dataset_uses_saved_next_obs_at_episode_boundary",
       "file": "tests/test_replay_buffer.py",
       "outcome": "failed",
-      "duration_s": 0.014483900000008987,
+      "duration_s": 0.014726500000008969,
       "markers": [
         "unit"
       ],
@@ -1451,7 +1978,7 @@
       "nodeid": "tests/test_replay_buffer.py::TestOfflineReplayLoadingContracts::test_load_offline_dataset_alignment_when_undersampling_enabled",
       "file": "tests/test_replay_buffer.py",
       "outcome": "failed",
-      "duration_s": 0.01841819999999217,
+      "duration_s": 0.014457400000011944,
       "markers": [
         "unit"
       ],
@@ -1463,7 +1990,7 @@
       "nodeid": "tests/test_replay_buffer.py::TestRealDatasetAudit::test_real_buffer_has_no_unwritten_trailing_rows",
       "file": "tests/test_replay_buffer.py",
       "outcome": "failed",
-      "duration_s": 0.009934699999995189,
+      "duration_s": 0.00907429999999465,
       "markers": [
         "dataset"
       ],
@@ -1482,7 +2009,7 @@
       "nodeid": "tests/test_replay_buffer.py::TestRealDatasetAudit::test_real_buffer_rewards_match_current_config_obs_only",
       "file": "tests/test_replay_buffer.py",
       "outcome": "failed",
-      "duration_s": 0.3418421000000009,
+      "duration_s": 0.3115178000000043,
       "markers": [
         "dataset"
       ],
@@ -1500,7 +2027,7 @@
       "nodeid": "tests/test_replay_buffer.py::TestRealDatasetAudit::test_clean_map1_30car_demo_folder_has_no_fast_duplicates",
       "file": "tests/test_replay_buffer.py",
       "outcome": "passed",
-      "duration_s": 0.002732599999994534,
+      "duration_s": 0.0028405000000049085,
       "markers": [
         "dataset"
       ],
@@ -1515,7 +2042,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_peaked_progress_curve_info_and_obs[0.0-0.0]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.000819300000003409,
+      "duration_s": 0.0006101999999970076,
       "markers": [
         "parametrize",
         "unit"
@@ -1528,7 +2055,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_peaked_progress_curve_info_and_obs[3.0-0.5]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.000709200000002852,
+      "duration_s": 0.0005576999999874488,
       "markers": [
         "parametrize",
         "unit"
@@ -1541,7 +2068,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_peaked_progress_curve_info_and_obs[6.0-1.0]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0006513999999953057,
+      "duration_s": 0.0004952999999972008,
       "markers": [
         "parametrize",
         "unit"
@@ -1554,7 +2081,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_peaked_progress_curve_info_and_obs[9.0-0.5]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0006561000000004924,
+      "duration_s": 0.0005409000000042852,
       "markers": [
         "parametrize",
         "unit"
@@ -1567,7 +2094,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_peaked_progress_curve_info_and_obs[12.0-0.0]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0005720999999923038,
+      "duration_s": 0.000499599999997713,
       "markers": [
         "parametrize",
         "unit"
@@ -1580,7 +2107,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_peaked_progress_curve_info_and_obs[15.0-0.0]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0007283000000057882,
+      "duration_s": 0.0005124999999992497,
       "markers": [
         "parametrize",
         "unit"
@@ -1593,7 +2120,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_heading_and_projected_progress[0.0]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0005893000000085635,
+      "duration_s": 0.0004639999999938027,
       "markers": [
         "parametrize",
         "unit"
@@ -1606,7 +2133,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_heading_and_projected_progress[0.5235987755982988]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.000542299999992224,
+      "duration_s": 0.0004922000000107118,
       "markers": [
         "parametrize",
         "unit"
@@ -1619,7 +2146,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_heading_and_projected_progress[1.0471975511965976]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0005934000000067385,
+      "duration_s": 0.0005719000000112828,
       "markers": [
         "parametrize",
         "unit"
@@ -1632,7 +2159,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_heading_and_projected_progress[1.5707963267948966]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0006071999999974764,
+      "duration_s": 0.000515999999990413,
       "markers": [
         "parametrize",
         "unit"
@@ -1645,7 +2172,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_centering_exponential_decay[0.0]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0005614000000022656,
+      "duration_s": 0.0005520999999788501,
       "markers": [
         "parametrize",
         "unit"
@@ -1658,7 +2185,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_centering_exponential_decay[0.5]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0007336999999978389,
+      "duration_s": 0.00047610000000020136,
       "markers": [
         "parametrize",
         "unit"
@@ -1671,7 +2198,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_centering_exponential_decay[1.5]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0006355000000013433,
+      "duration_s": 0.0005395999999961987,
       "markers": [
         "parametrize",
         "unit"
@@ -1684,7 +2211,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestProgressAndAlignment::test_reward_scale_factor_and_invalid_mode",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0005598000000048842,
+      "duration_s": 0.0005107000000066364,
       "markers": [
         "unit"
       ],
@@ -1696,7 +2223,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestPenaltiesAndTerminals::test_smoothness_and_stall_boundaries",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0004893999999993071,
+      "duration_s": 0.000494800000012674,
       "markers": [
         "unit"
       ],
@@ -1708,7 +2235,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestPenaltiesAndTerminals::test_pedal_overlap_and_float32_0_1_behavior",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0006376000000045678,
+      "duration_s": 0.0005719999999911352,
       "markers": [
         "unit"
       ],
@@ -1720,7 +2247,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestPenaltiesAndTerminals::test_reversing_and_lane_invasion",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.000517700000003174,
+      "duration_s": 0.000450299999997128,
       "markers": [
         "unit"
       ],
@@ -1732,7 +2259,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestPenaltiesAndTerminals::test_proximity_linear_ramp[0.0--0.8]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0006586999999953491,
+      "duration_s": 0.00044739999999876545,
       "markers": [
         "parametrize",
         "unit"
@@ -1745,7 +2272,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestPenaltiesAndTerminals::test_proximity_linear_ramp[6.0--0.4]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0005543999999986227,
+      "duration_s": 0.0007368000000127495,
       "markers": [
         "parametrize",
         "unit"
@@ -1758,7 +2285,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestPenaltiesAndTerminals::test_proximity_linear_ramp[12.0-0.0]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0005024999999960755,
+      "duration_s": 0.0005066000000084614,
       "markers": [
         "parametrize",
         "unit"
@@ -1771,7 +2298,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestPenaltiesAndTerminals::test_proximity_linear_ramp[999.0-0.0]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0006744000000082906,
+      "duration_s": 0.000505500000016923,
       "markers": [
         "parametrize",
         "unit"
@@ -1784,7 +2311,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestPenaltiesAndTerminals::test_terminal_crash_replaces_step_reward_and_metrics_stay_unmasked",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0005267999999958306,
+      "duration_s": 0.0004890999999958012,
       "markers": [
         "unit"
       ],
@@ -1796,7 +2323,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestTensorVsNumpyParity::test_batched_info_tensor_matches_scalar_numpy",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0013143999999982725,
+      "duration_s": 0.0010810000000134323,
       "markers": [
         "unit"
       ],
@@ -1808,7 +2335,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestTensorVsNumpyParity::test_batched_obs_tensor_computes_proximity_from_3d_presence",
       "file": "tests/test_reward_compiler.py",
       "outcome": "failed",
-      "duration_s": 0.0015487000000007356,
+      "duration_s": 0.001584399999998709,
       "markers": [
         "unit"
       ],
@@ -1820,7 +2347,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_aligned_zero_slip_info_obs_exact_parity[kwargs0]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0005939999999995393,
+      "duration_s": 0.000706000000008089,
       "markers": [
         "parametrize",
         "unit"
@@ -1833,7 +2360,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_aligned_zero_slip_info_obs_exact_parity[kwargs1]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0005059999999943443,
+      "duration_s": 0.0006503999999978305,
       "markers": [
         "parametrize",
         "unit"
@@ -1846,7 +2373,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_aligned_zero_slip_info_obs_exact_parity[kwargs2]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.000545199999997692,
+      "duration_s": 0.0005754999999965094,
       "markers": [
         "parametrize",
         "unit"
@@ -1859,7 +2386,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_aligned_zero_slip_info_obs_exact_parity[kwargs3]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0004673999999980083,
+      "duration_s": 0.00047589999999786414,
       "markers": [
         "parametrize",
         "unit"
@@ -1872,7 +2399,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_aligned_zero_slip_info_obs_exact_parity[kwargs4]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0004828000000003385,
+      "duration_s": 0.000473299999995902,
       "markers": [
         "parametrize",
         "unit"
@@ -1885,7 +2412,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_aligned_zero_slip_info_obs_exact_parity[kwargs5]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0005372999999977424,
+      "duration_s": 0.0005061000000097238,
       "markers": [
         "parametrize",
         "unit"
@@ -1898,7 +2425,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_lead_npc_ahead_quantization_bounded_parity[4.0-14]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.000758900000001006,
+      "duration_s": 0.0005090999999879386,
       "markers": [
         "parametrize",
         "unit"
@@ -1911,7 +2438,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_lead_npc_ahead_quantization_bounded_parity[6.0-15]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0006624999999900183,
+      "duration_s": 0.000513600000004999,
       "markers": [
         "parametrize",
         "unit"
@@ -1924,7 +2451,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_lead_npc_ahead_quantization_bounded_parity[8.0-16]",
       "file": "tests/test_reward_compiler.py",
       "outcome": "passed",
-      "duration_s": 0.0006258999999957382,
+      "duration_s": 0.00045800000000895125,
       "markers": [
         "parametrize",
         "unit"
@@ -1937,7 +2464,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_curved_wall_without_npc_must_not_trigger_proximity_penalty",
       "file": "tests/test_reward_compiler.py",
       "outcome": "failed",
-      "duration_s": 0.0007013999999969656,
+      "duration_s": 0.001238999999984003,
       "markers": [
         "unit"
       ],
@@ -1949,7 +2476,7 @@
       "nodeid": "tests/test_reward_compiler.py::TestOnlineOfflineParityAndProximity::test_lead_corridor_left_right_symmetry",
       "file": "tests/test_reward_compiler.py",
       "outcome": "failed",
-      "duration_s": 0.0007925000000099658,
+      "duration_s": 0.0009178999999903681,
       "markers": [
         "unit"
       ],
@@ -1961,7 +2488,7 @@
       "nodeid": "tests/test_sac_agent.py::TestCriticAndActorModules::test_q_and_twin_q_critic_heads_shapes_independence_and_gradients",
       "file": "tests/test_sac_agent.py",
       "outcome": "passed",
-      "duration_s": 0.007006600000011076,
+      "duration_s": 0.005651400000004969,
       "markers": [
         "unit",
         "usefixtures"
@@ -1974,7 +2501,7 @@
       "nodeid": "tests/test_sac_agent.py::TestCriticAndActorModules::test_sac_actor_rejects_invalid_bounds",
       "file": "tests/test_sac_agent.py",
       "outcome": "passed",
-      "duration_s": 0.005781000000006031,
+      "duration_s": 0.00507029999998565,
       "markers": [
         "unit",
         "usefixtures"
@@ -1987,7 +2514,7 @@
       "nodeid": "tests/test_sac_agent.py::TestCriticAndActorModules::test_sac_actor_sample_bounds_determinism_reparam_grads_and_zero_dropout",
       "file": "tests/test_sac_agent.py",
       "outcome": "passed",
-      "duration_s": 0.022303900000011367,
+      "duration_s": 0.023165800000015224,
       "markers": [
         "unit",
         "usefixtures"
@@ -2000,7 +2527,7 @@
       "nodeid": "tests/test_sac_agent.py::TestCriticAndActorModules::test_sac_actor_log_prob_matches_squashed_gaussian_nll",
       "file": "tests/test_sac_agent.py",
       "outcome": "passed",
-      "duration_s": 0.012365100000003793,
+      "duration_s": 0.012591099999994526,
       "markers": [
         "unit",
         "usefixtures"
@@ -2013,7 +2540,7 @@
       "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_agent_initialization_and_select_action_modes",
       "file": "tests/test_sac_agent.py",
       "outcome": "passed",
-      "duration_s": 0.024924800000000857,
+      "duration_s": 0.02648820000000285,
       "markers": [
         "unit",
         "usefixtures"
@@ -2026,7 +2553,7 @@
       "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_warmup_gating_and_update_cadences",
       "file": "tests/test_sac_agent.py",
       "outcome": "passed",
-      "duration_s": 0.08458120000000235,
+      "duration_s": 0.08850799999999026,
       "markers": [
         "unit",
         "usefixtures"
@@ -2039,7 +2566,7 @@
       "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_critic_target_soft_updates_during_warmup",
       "file": "tests/test_sac_agent.py",
       "outcome": "failed",
-      "duration_s": 0.07873420000000664,
+      "duration_s": 0.06689189999998746,
       "markers": [
         "unit",
         "usefixtures"
@@ -2052,7 +2579,7 @@
       "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_actor_update_does_not_mutate_critic_weights",
       "file": "tests/test_sac_agent.py",
       "outcome": "passed",
-      "duration_s": 0.024875100000002703,
+      "duration_s": 0.022164900000007037,
       "markers": [
         "unit",
         "usefixtures"
@@ -2065,7 +2592,7 @@
       "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_soft_update_exact_ema_formula",
       "file": "tests/test_sac_agent.py",
       "outcome": "passed",
-      "duration_s": 0.0044082999999943695,
+      "duration_s": 0.004536099999995713,
       "markers": [
         "unit",
         "usefixtures"
@@ -2078,7 +2605,7 @@
       "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_alpha_max_ceiling_and_fixed_alpha_mode",
       "file": "tests/test_sac_agent.py",
       "outcome": "passed",
-      "duration_s": 0.23911490000000413,
+      "duration_s": 0.2459656999999993,
       "markers": [
         "unit",
         "usefixtures"
@@ -2091,7 +2618,7 @@
       "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_bc_penalty_linear_decay_and_floor",
       "file": "tests/test_sac_agent.py",
       "outcome": "passed",
-      "duration_s": 0.18579520000000116,
+      "duration_s": 0.25391720000001783,
       "markers": [
         "unit",
         "usefixtures"
@@ -2104,7 +2631,7 @@
       "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_loss_variants_stay_finite[True-True]",
       "file": "tests/test_sac_agent.py",
       "outcome": "passed",
-      "duration_s": 0.03044069999999266,
+      "duration_s": 0.03413329999999348,
       "markers": [
         "parametrize",
         "unit",
@@ -2118,7 +2645,7 @@
       "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_loss_variants_stay_finite[True-False]",
       "file": "tests/test_sac_agent.py",
       "outcome": "passed",
-      "duration_s": 0.030047899999999572,
+      "duration_s": 0.03321159999998713,
       "markers": [
         "parametrize",
         "unit",
@@ -2132,7 +2659,7 @@
       "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_loss_variants_stay_finite[False-True]",
       "file": "tests/test_sac_agent.py",
       "outcome": "passed",
-      "duration_s": 0.032149199999992106,
+      "duration_s": 0.035671199999995906,
       "markers": [
         "parametrize",
         "unit",
@@ -2146,7 +2673,7 @@
       "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_loss_variants_stay_finite[False-False]",
       "file": "tests/test_sac_agent.py",
       "outcome": "passed",
-      "duration_s": 0.03161640000000432,
+      "duration_s": 0.03534100000000251,
       "markers": [
         "parametrize",
         "unit",
@@ -2160,7 +2687,7 @@
       "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_terminal_done_masks_bootstrap_target",
       "file": "tests/test_sac_agent.py",
       "outcome": "passed",
-      "duration_s": 0.06607840000000209,
+      "duration_s": 0.060242199999976265,
       "markers": [
         "unit",
         "usefixtures"
@@ -2173,7 +2700,7 @@
       "nodeid": "tests/test_sac_agent.py::TestSACAgentUpdateContracts::test_sac_save_load_round_trip_preserves_weights_opts_alpha_and_step",
       "file": "tests/test_sac_agent.py",
       "outcome": "passed",
-      "duration_s": 0.12250590000000727,
+      "duration_s": 0.12469209999999009,
       "markers": [
         "unit",
         "usefixtures"
@@ -2186,7 +2713,7 @@
       "nodeid": "tests/test_sac_agent.py::TestRealBCCheckpointToSACHandoff::test_real_bc_checkpoint_loads_into_sac_with_eval_parity_and_refreshed_anchor",
       "file": "tests/test_sac_agent.py",
       "outcome": "passed",
-      "duration_s": 0.03947600000000051,
+      "duration_s": 0.0409945000000107,
       "markers": [
         "dataset",
         "usefixtures"
@@ -2201,7 +2728,7 @@
       "nodeid": "tests/test_sac_agent.py::TestSACLearningSignalAndCUDA::test_sac_critic_converges_on_constant_terminal_reward",
       "file": "tests/test_sac_agent.py",
       "outcome": "passed",
-      "duration_s": 0.3471252000000007,
+      "duration_s": 0.37798899999999946,
       "markers": [
         "integration",
         "usefixtures"
@@ -2214,7 +2741,7 @@
       "nodeid": "tests/test_sac_agent.py::TestSACLearningSignalAndCUDA::test_sac_actor_moves_toward_higher_q_actions",
       "file": "tests/test_sac_agent.py",
       "outcome": "passed",
-      "duration_s": 0.2589256999999989,
+      "duration_s": 0.3401646000000085,
       "markers": [
         "integration",
         "usefixtures"
@@ -2227,7 +2754,7 @@
       "nodeid": "tests/test_sac_agent.py::TestSACLearningSignalAndCUDA::test_sac_cuda_update_and_cross_device_checkpoint_roundtrip",
       "file": "tests/test_sac_agent.py",
       "outcome": "passed",
-      "duration_s": 0.43019629999999864,
+      "duration_s": 0.3559573999999941,
       "markers": [
         "integration",
         "skipif",

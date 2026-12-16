@@ -1,29 +1,31 @@
 # Test Suite Report — `offline_full_baseline`
 
-- **Generated:** `2026-12-16 14:05:32` | **Git commit:** `3e41f81` | **Exit status:** `1`
+- **Generated:** `2026-12-16 16:36:33` | **Git commit:** `b2acaca` | **Exit status:** `1`
 - **Runtime:** Python `3.8.10`, pytest `8.3.5`, NumPy `1.24.4`, PyTorch `2.4.1+cu124` (CUDA=True)
-- **Command args:** `--ignore=tests/test_live_carla_diagnostics.py -m not carla --save-report --report-name offline_full_baseline -v`
+- **Command args:** `-m not carla --save-report --report-name offline_full_baseline -v`
 
 ## Summary
 
 | Total | Passed | Failed | Errors | Skipped | Duration |
 |---:|---:|---:|---:|---:|---:|
-| 160 | 134 | 26 | 0 | 0 | 29.55s |
+| 209 | 177 | 32 | 0 | 0 | 79.50s |
 
 ## Per-File Breakdown
 
 | File | Passed | Failed/Err | Skipped |
 |---|---:|---:|---:|
 | `tests/test_bev_geometry.py` | 13 | 4 | 0 |
+| `tests/test_checkpointing_and_training_loops.py` | 12 | 6 | 0 |
 | `tests/test_diagnostics_pipeline.py` | 7 | 0 | 0 |
 | `tests/test_networks_and_bc.py` | 16 | 5 | 0 |
 | `tests/test_obs_and_action_parity.py` | 31 | 3 | 0 |
 | `tests/test_offline_rl_and_dagger.py` | 12 | 6 | 0 |
+| `tests/test_preflight_utils_and_cli.py` | 31 | 0 | 0 |
 | `tests/test_replay_buffer.py` | 3 | 4 | 0 |
 | `tests/test_reward_compiler.py` | 32 | 3 | 0 |
 | `tests/test_sac_agent.py` | 20 | 1 | 0 |
 
-## Failed / Error Tests (26)
+## Failed / Error Tests (32)
 
 | Test | Outcome | Failure Summary |
 |---|---|---|
@@ -31,6 +33,12 @@
 | `tests/test_bev_geometry.py::TestCellCenteredBevGridContract::test_npc_and_wall_cell_centers_agree` | `failed` | AssertionError: dy=-0.9m should be inside col 5 [-1, +1)m |
 | `tests/test_bev_geometry.py::TestCellCenteredBevGridContract::test_npc_ahead_at_1_2m_not_overwritten_by_ego_and_ego_speed_stays_clean` | `failed` | AssertionError: NPC at dx=+1.2m was overwritten by ego cell (12, 5) |
 | `tests/test_bev_geometry.py::TestCellCenteredBevGridContract::test_two_npcs_in_same_cell_do_not_double_velocity` | `failed` | AssertionError: Velocity summed across 2 NPCs in same cell: 10.0 |
+| `tests/test_checkpointing_and_training_loops.py::TestSACCheckpointingAndCleanup::test_cleanup_old_checkpoints_preserves_last_complete_pair_after_failed_state_save` | `failed` | AssertionError: cleanup_old_checkpoints(keep=1) pruned .pt and .pkl independently and deleted checkpoint_step_5000.pt, leaving zero resumable complete checkpoint pairs on disk |
+| `tests/test_checkpointing_and_training_loops.py::TestSACTrainingLoopAndResumeContracts::test_sac_mid_episode_eval_does_not_corrupt_next_training_transition` | `failed` | AssertionError: Mid-episode eval corrupted replay transition across episodes: per-step \|vx_s - vx_s'\| = [0.0, 0.0, 0.0, 4.0, 0.0] (train_sac.py runs evaluate() on the shared env without resetting outer obs/episode state) |
+| `tests/test_checkpointing_and_training_loops.py::TestAWACCheckpointingAndTrainingLoopContracts::test_awac_load_full_checkpoint_falls_back_past_corrupt_and_unpaired_latest` | `failed` | _pickle.UnpicklingError: pickle data was truncated |
+| `tests/test_checkpointing_and_training_loops.py::TestAWACCheckpointingAndTrainingLoopContracts::test_awac_resume_dir_without_resume_flag_resumes_existing_dir` | `failed` | AssertionError: train_awac ignored --resume-dir without --resume and created a new directory: [WindowsPath('C:/Users/manih/AppData/Local/Temp/pytest-of-manih/pytest-13/test_awac_resume_dir_without_r0/awac_runs/2026-01-04_00-00-00_awac_Existing'), WindowsPath('C:/Users/manih/AppData/Local/Temp/pytest-of-manih/pytest-13/test_awac_resume_dir_without_r0/awac_runs/2026-12-16_16-35-15_awac_Mani')] |
+| `tests/test_checkpointing_and_training_loops.py::TestAWACCheckpointingAndTrainingLoopContracts::test_awac_resume_restores_rng_state` | `failed` | AssertionError: train_awac resume did not restore Python RNG state (0.12049047611259744 != 0.41661987254534116) |
+| `tests/test_checkpointing_and_training_loops.py::TestAWACCheckpointingAndTrainingLoopContracts::test_awac_online_loop_does_not_mark_timeout_truncation_as_terminal_done` | `failed` | AssertionError: train_awac stored done=1.0 on max-steps timeout truncation (got [0.0, 0.0, 1.0, 0.0, 1.0]); train_awac.py:355 sets `done = terminated or truncated` instead of `done = terminated` |
 | `tests/test_networks_and_bc.py::TestFeatureExtractorAndHeads::test_gaussian_head_shared_and_decoupled_init_log_std_to_configured_bias` | `failed` | AssertionError: Decoupled BCGaussianContinuousHead initial log_std is input-dependent (max deviation from bias=-2.0 is 2.484113; speed_logstd/steer_logstd weights not zeroed) |
 | `tests/test_networks_and_bc.py::TestGaussianAndDiscreteBCContracts::test_gaussian_bc_pipeline_can_represent_low_throttle_targets` | `failed` | AssertionError: Gaussian BC pipeline failed to represent low-throttle target [0.05, 0.0, -0.8]: MAE=0.3295 (double-squashing traps throttle/brake inside [0.5, 0.8808]) |
 | `tests/test_networks_and_bc.py::TestGaussianAndDiscreteBCContracts::test_gaussian_bc_eval_avg_std_respects_configured_std_bounds` | `failed` | AssertionError: Gaussian BC avg_std=1.0513 outside [MIN_STD=0.05, MAX_STD=1.0] (log_std clamped with linear std bounds instead of log bounds) |

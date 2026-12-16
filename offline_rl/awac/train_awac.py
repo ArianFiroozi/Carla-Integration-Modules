@@ -207,7 +207,7 @@ def log_critic_stats(tb_writer, agent, grid_t, scalars_t, actions_t, step):
 # -------------------------------------------------------------
 # Main Loop
 # -------------------------------------------------------------
-def main():
+def main(argv=None, env_factory=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--map", type=str, default=cfg.CARLA_MAP_PATH)
     parser.add_argument("--max-steps", type=int, default=cfg.CARLA_MAX_STEPS)
@@ -215,7 +215,7 @@ def main():
     parser.add_argument("--seed", type=int, default=cfg.GLOBAL_SEED)
     parser.add_argument("--resume", action="store_true", default=getattr(cfg, "RESUME_CHECKPOINT", False))
     parser.add_argument("--resume-dir", type=str, default=None)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     seed_everything(args.seed)
 
@@ -230,7 +230,8 @@ def main():
     
     norm_stats = load_norm_stats_from_bc_checkpoint()
     
-    env = CarlaEnv(
+    env_cls = CarlaEnv if env_factory is None else env_factory
+    env = env_cls(
         map_path=args.map,
         walkers_count=cfg.CARLA_WALKERS,
         vehicles_count=cfg.CARLA_VEHICLES,

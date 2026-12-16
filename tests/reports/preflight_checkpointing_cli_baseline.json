@@ -1,0 +1,560 @@
+{
+  "generated_at": "2026-12-16 16:34:39",
+  "git_commit": "b2acaca",
+  "exit_status": 1,
+  "environment": {
+    "python": "3.8.10",
+    "pytest": "8.3.5",
+    "numpy": "1.24.4",
+    "torch": "2.4.1+cu124",
+    "cuda_available": true
+  },
+  "cli_args": [
+    "tests/test_checkpointing_and_training_loops.py",
+    "tests/test_preflight_utils_and_cli.py",
+    "--save-report",
+    "--report-name",
+    "preflight_checkpointing_cli_baseline",
+    "-v"
+  ],
+  "totals": {
+    "collected": 49,
+    "passed": 43,
+    "failed": 6,
+    "error": 0,
+    "skipped": 0,
+    "xfailed": 0,
+    "xpassed": 0,
+    "duration_s": 54.177
+  },
+  "tests": [
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACCheckpointingAndCleanup::test_save_and_load_full_checkpoint_round_trip",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 1.4738117000000006,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACCheckpointingAndCleanup::test_save_full_checkpoint_never_raises_on_write_failure_and_cleans_tmp",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.022691000000000017,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACCheckpointingAndCleanup::test_save_full_checkpoint_degrades_gracefully_on_low_disk_space",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.056200899999998555,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACCheckpointingAndCleanup::test_load_full_checkpoint_falls_back_past_corrupt_and_unpaired_latest",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.0596703999999999,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACCheckpointingAndCleanup::test_load_specific_checkpoint_branching_and_missing_pair",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.05365330000000057,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACCheckpointingAndCleanup::test_cleanup_old_checkpoints_preserves_best_model_and_recent_pairs",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.06776930000000014,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACCheckpointingAndCleanup::test_cleanup_old_checkpoints_preserves_last_complete_pair_after_failed_state_save",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "failed",
+      "duration_s": 0.03199400000000008,
+      "markers": [],
+      "properties": {},
+      "failure_message": "AssertionError: cleanup_old_checkpoints(keep=1) pruned .pt and .pkl independently and deleted checkpoint_step_5000.pt, leaving zero resumable complete checkpoint pairs on disk",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACCheckpointingAndCleanup::test_load_norm_stats_from_bc_checkpoint_make_dir_and_save_config",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.03731910000000038,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACTrainingLoopAndResumeContracts::test_sac_resume_preserves_frozen_bc_anchor_and_trained_actor",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.16134629999999994,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACTrainingLoopAndResumeContracts::test_sac_resume_dir_without_resume_flag_resumes_existing_dir",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.14365079999999963,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACTrainingLoopAndResumeContracts::test_sac_resume_fails_fast_when_bc_anchor_checkpoint_missing",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.09203779999999995,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACTrainingLoopAndResumeContracts::test_sac_online_loop_does_not_mark_timeout_truncation_as_terminal_done",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.11410390000000081,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestSACTrainingLoopAndResumeContracts::test_sac_mid_episode_eval_does_not_corrupt_next_training_transition",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "failed",
+      "duration_s": 0.12315770000000104,
+      "markers": [],
+      "properties": {},
+      "failure_message": "AssertionError: Mid-episode eval corrupted replay transition across episodes: per-step |vx_s - vx_s'| = [0.0, 0.0, 0.0, 4.0, 0.0] (train_sac.py runs evaluate() on the shared env without resetting outer obs/episode state)",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestAWACCheckpointingAndTrainingLoopContracts::test_awac_save_and_load_full_checkpoint_happy_path_and_cleanup",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "passed",
+      "duration_s": 0.062710700000002,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestAWACCheckpointingAndTrainingLoopContracts::test_awac_load_full_checkpoint_falls_back_past_corrupt_and_unpaired_latest",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "failed",
+      "duration_s": 0.1787869999999998,
+      "markers": [],
+      "properties": {},
+      "failure_message": "_pickle.UnpicklingError: pickle data was truncated",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestAWACCheckpointingAndTrainingLoopContracts::test_awac_resume_dir_without_resume_flag_resumes_existing_dir",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "failed",
+      "duration_s": 0.11859720000000173,
+      "markers": [],
+      "properties": {},
+      "failure_message": "AssertionError: train_awac ignored --resume-dir without --resume and created a new directory: [WindowsPath('C:/Users/manih/AppData/Local/Temp/pytest-of-manih/pytest-12/test_awac_resume_dir_without_r0/awac_runs/2026-01-04_00-00-00_awac_Existing'), WindowsPath('C:/Users/manih/AppData/Local/Temp/pytest-of-manih/pytest-12/test_awac_resume_dir_without_r0/awac_runs/2026-12-16_16-33-48_awac_Mani')]",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestAWACCheckpointingAndTrainingLoopContracts::test_awac_resume_restores_rng_state",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "failed",
+      "duration_s": 0.10882660000000044,
+      "markers": [],
+      "properties": {},
+      "failure_message": "AssertionError: train_awac resume did not restore Python RNG state (0.12049047611259744 != 0.41661987254534116)",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_checkpointing_and_training_loops.py::TestAWACCheckpointingAndTrainingLoopContracts::test_awac_online_loop_does_not_mark_timeout_truncation_as_terminal_done",
+      "file": "tests/test_checkpointing_and_training_loops.py",
+      "outcome": "failed",
+      "duration_s": 0.09485369999999804,
+      "markers": [],
+      "properties": {},
+      "failure_message": "AssertionError: train_awac stored done=1.0 on max-steps timeout truncation (got [0.0, 0.0, 1.0, 0.0, 1.0]); train_awac.py:355 sets `done = terminated or truncated` instead of `done = terminated`",
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestSACPreflightChecks::test_preflight_passes_with_valid_config_bc_fresh_buffer_and_idle_carla",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.018603199999999376,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestSACPreflightChecks::test_preflight_fails_when_config_is_not_fresh_bc_run[RESUME_CHECKPOINT-True]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.007098799999999628,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestSACPreflightChecks::test_preflight_fails_when_config_is_not_fresh_bc_run[BRANCH_FROM-some_ckpt.pkl]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.0063998999999981265,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestSACPreflightChecks::test_preflight_fails_when_config_is_not_fresh_bc_run[LOAD_BC_WEIGHTS-False]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.007528399999998214,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestSACPreflightChecks::test_preflight_fails_when_config_is_not_fresh_bc_run[PRELOAD_EXPERT_DATA-False]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.00638190000000094,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestSACPreflightChecks::test_preflight_fails_when_bc_checkpoint_or_norm_stats_missing",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.017920900000000017,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestSACPreflightChecks::test_preflight_buffer_staleness_check_and_skip_override",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.008134500000002376,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestSACPreflightChecks::test_preflight_carla_sync_wedged_and_ignore_sync_override",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.0009379000000002691,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestSACPreflightChecks::test_preflight_cpu_check_and_allow_cpu_override",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.0008276000000009276,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestSACPreflightChecks::test_preflight_main_resets_failures_across_repeated_invocations",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.01209559999999854,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestUtilitiesAndPlotRun::test_seed_everything_reproduces_python_numpy_and_torch_streams",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.008135399999998683,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestUtilitiesAndPlotRun::test_get_experiment_creator_env_override_and_fallback",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.0006799999999991257,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestUtilitiesAndPlotRun::test_experiment_logger_directory_layout_config_and_jsonl_logs",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.0831027000000013,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestUtilitiesAndPlotRun::test_copy_tensorboard_logs_preserves_directory_structure_and_filters_tfevents",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.017449299999997336,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestUtilitiesAndPlotRun::test_plot_run_renders_png_from_synthetic_tensorboard_events",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 1.986419999999999,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestUtilitiesAndPlotRun::test_eval_script_path_resolution_helpers",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.018996400000002467,
+      "markers": [],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[rl.sac.preflight]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 2.9927599999999988,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[rl.sac.train_sac]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 3.6005550999999993,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[rl.sac.evaluate_sac]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 5.412855,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[rl.reward_verifier]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 4.536893900000003,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[offline_rl.awac.train_awac]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 3.9815249,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[offline_rl.iql.evaluate_iql]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 3.6081416000000033,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[offline_rl.record_fake_demos]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 3.3851158000000083,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[imitation.build_dataset]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 3.7075161999999935,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[imitation.train_bc]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 4.4627452000000005,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[imitation.evaluate_imitation]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 3.590163699999998,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[imitation.train_interactive_dagger]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 3.553802300000008,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[imitation.inspect_demo]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 3.7325098999999966,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[diagnose_eval.py]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.9931765999999982,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[plot_run.py]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 1.2614031000000026,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    },
+    {
+      "nodeid": "tests/test_preflight_utils_and_cli.py::TestCLISmokeChecks::test_cli_entrypoint_help_exits_zero_without_side_effects[copy_tensorboard_logs.py]",
+      "file": "tests/test_preflight_utils_and_cli.py",
+      "outcome": "passed",
+      "duration_s": 0.15549899999999894,
+      "markers": [
+        "parametrize"
+      ],
+      "properties": {},
+      "failure_message": null,
+      "skip_reason": null
+    }
+  ]
+}
