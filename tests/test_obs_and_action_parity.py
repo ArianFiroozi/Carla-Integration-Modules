@@ -197,7 +197,7 @@ class TestSpatialDistancesContract:
 
 
 @pytest.mark.unit
-class TestActionProcessingFrozenContracts:
+class TestActionProcessingParityContracts:
     @pytest.mark.parametrize(
         "raw,expected",
         [
@@ -224,36 +224,33 @@ class TestActionProcessingFrozenContracts:
         out = process_continuous_action(np.array([0.05, 0.0, 0.0], dtype=np.float32))
         assert float(out[0]) == pytest.approx(0.13, abs=1e-6)
 
-    def test_bc_process_actions_np_current_frozen_behavior(self):
+    def test_bc_process_actions_np_matches_env_process_continuous_action(self):
         inp = np.array(
             [
-                [0.10, 0.0, 0.0],           # throttle floor 0.10 -> 0.13
-                [0.5, 0.1, 0.0],            # float32(0.1) > 0.1 is False -> brake zeroed!
-                [0.5, 0.11, 0.0],           # b > 0.1 -> throttle zeroed, brake kept
-                [0.0, 0.1, 0.0],            # float32(0.1) brake erased to 0.0
-                [0.0, 0.4, -0.2],           # brake > 0.1 kept
-            ],
-            dtype=np.float32,
-        )
-        out = _process_actions_np(inp.copy())
-        expected = np.array(
-            [
-                [0.13, 0.0, 0.0],
-                [0.5, 0.0, 0.0],
-                [0.0, 0.11, 0.0],
                 [0.0, 0.0, 0.0],
-                [0.0, 0.4, -0.2],
+                [0.04, 0.0, 0.0],
+                [0.05, 0.0, 0.0],           # float32(0.05) -> 0.13 (matches process_continuous_action)
+                [0.10, 0.0, 0.0],           # throttle floor 0.10 -> 0.13
+                [0.5, 0.1, 0.0],            # net throttle = 0.4
+                [0.5, 0.2, 0.25],           # net throttle = 0.3
+                [0.06, 0.013, 0.0],         # net throttle = 0.047 (below 0.05 floor)
+                [0.0, 0.1, 0.0],            # light brake preserved (not erased)
+                [0.2, 0.5, -0.3],           # net brake = 0.3
+                [0.0, 0.4, -0.2],           # strong brake kept
+                [1.5, -0.2, -2.0],          # clipped bounds
             ],
             dtype=np.float32,
         )
-        np.testing.assert_allclose(out, expected, atol=1e-6)
+        bc_out = _process_actions_np(inp.copy())
+        env_out = np.stack([process_continuous_action(row) for row in inp], axis=0)
+        np.testing.assert_array_equal(bc_out, env_out)
+        # Light braking (0 < brake <= 0.1) must be preserved rather than erased to 0
+        assert float(bc_out[7, 1]) == pytest.approx(0.1, abs=1e-6)
 
-    def test_read_only_action_processing_divergence_audit(self, record_property):
+    def test_action_processing_parity_audit(self, record_property):
         """
-        Read-only audit documenting the exact divergence between
-        `CarlaEnv.process_continuous_action`, `bc_dataset._process_actions_np`,
-        and `reward_compiler`'s pedal-overlap check (including the float32(0.1) case).
-        Feeds directly into tests/reports/ without modifying production behavior.
+        Verify zero divergence between `CarlaEnv.process_continuous_action` and
+        `bc_dataset._process_actions_np` across overlap, launch-floor, and light-brake cases.
         """
         rcfg = make_reward_cfg()
         cases = [
@@ -270,24 +267,20 @@ class TestActionProcessingFrozenContracts:
             bc_a = _process_actions_np(a.reshape(1, 3).copy())[0]
             _, obs_d = make_aligned_reward_pair(throttle=a[0], brake=a[1])
             _, m_obs = compile_reward(obs_d, rcfg, mode="obs", is_tensor=False)
+            l2_diff = float(np.linalg.norm(env_a - bc_a))
+            assert l2_diff == 0.0, f"Action processing diverged on {label}: env={env_a}, bc={bc_a}"
             summary[label] = {
                 "raw": [round(float(x), 4) for x in a],
                 "env_exec": [round(float(x), 4) for x in env_a],
                 "bc_target": [round(float(x), 4) for x in bc_a],
                 "obs_pedal_overlap_pen": float(m_obs["penalty_pedals"]),
-                "l2_diff_env_vs_bc": round(float(np.linalg.norm(env_a - bc_a)), 4),
+                "l2_diff_env_vs_bc": round(l2_diff, 4),
             }
 
         record_property("action_processing_divergence", summary)
-
-        # Verify the documented float32(0.1) contradiction explicitly:
-        # _process_actions_np zeroes brake=float32(0.1) while reward_compiler charges -0.5 overlap!
-        assert summary["overlap_f32_0_1"]["bc_target"][1] == 0.0
-        assert summary["overlap_f32_0_1"]["env_exec"] == pytest.approx([0.4, 0.0, 0.0], abs=1e-4)
-        assert summary["overlap_f32_0_1"]["obs_pedal_overlap_pen"] == -0.5
-        # Verify startup brake noise breaks the 0.05 floor in env (0.047) while bc_target bumps 0.06 -> 0.13
-        assert summary["startup_brake_noise"]["env_exec"][0] == pytest.approx(0.047, abs=1e-3)
-        assert summary["startup_brake_noise"]["bc_target"][0] == pytest.approx(0.13, abs=1e-3)
+        assert summary["overlap_f32_0_1"]["bc_target"] == pytest.approx([0.4, 0.0, 0.0], abs=1e-4)
+        assert summary["light_brake_f32_0_1"]["bc_target"] == pytest.approx([0.0, 0.1, 0.0], abs=1e-4)
+        assert summary["startup_brake_noise"]["bc_target"][0] == pytest.approx(0.047, abs=1e-3)
 
 
 @pytest.mark.integration

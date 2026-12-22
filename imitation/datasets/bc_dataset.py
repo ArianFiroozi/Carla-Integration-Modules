@@ -5,6 +5,7 @@ import torch.nn.functional as F
 import json
 from pathlib import Path
 from config import bc_config
+from utils.action_processing import process_continuous_actions_batch
 
 
 
@@ -180,23 +181,8 @@ class BCDataset(BaseDataset):
 
 
 def _process_actions_np(targets):
-
-    # TODO: fix this simliar to how it is done it env.py
-    # targets: (N,3) [throttle, brake, steer]
-    t = np.clip(targets[:, 0], 0.0, 1.0)
-    b = np.clip(targets[:, 1], 0.0, 1.0)
-    s = np.clip(targets[:, 2], -1.0, 1.0)
-
-    # throttle floor
-    mask = (t < 0.13) & (t > 0.05)
-    t[mask] = 0.13
-
-    # brake/throttle exclusivity
-    brake_active = b > 0.1
-    t = t * (~brake_active)
-    b = b * brake_active
-
-    return np.stack([t, b, s], axis=1)
+    """Apply canonical net-longitudinal continuous action processing matching CarlaEnv."""
+    return process_continuous_actions_batch(targets)
 
 class BCDatasetContinuous(BaseDataset):
     """Dataset for Continuous Low-Level Control"""

@@ -8,6 +8,7 @@ from CarlaEnv.ObservationAdaptors import *
 from CarlaEnv.VehicleControl import *
 from CarlaEnv.LoadOpenDrive2 import *
 from CarlaEnv.ObjectSpawn import *
+from utils.action_processing import process_continuous_action
 import os
 import math
 import carla
@@ -36,35 +37,6 @@ def _init_runtime_files():
     with open(PID_PATH, "w") as f:
         f.write(str(os.getpid()))
 
-
-def process_continuous_action(action):
-    """
-    Apply deterministic post-processing to a raw continuous agent action.
-    Pure helper called by CarlaEnv._process_action().
-
-    Args:
-        action: sequence/np.array [throttle, brake, steer] in [0,1], [0,1], [-1,1]
-
-    Returns:
-        np.array [throttle, brake, steer] post-processed (float32)
-    """
-    throttle = float(np.clip(action[0], 0.0, 1.0))
-    brake = float(np.clip(action[1], 0.0, 1.0))
-    steer = float(np.clip(action[2], -1.0, 1.0))
-
-    # NET LONGITUDINAL CONTROL: the pedals combine into a net command, so a throttle+brake
-    # hedge resolves to its (weak) net effect instead of a free stop. Genuine braking still
-    # works (needed for map1's junctions); committing to throttle still drives.
-    net = throttle - brake
-    if net >= 0.0:
-        throttle, brake = net, 0.0
-        # Throttle floor: very small throttle doesn't overcome CARLA's dead-zone.
-        if 0.05 < throttle < 0.13:
-            throttle = 0.13
-    else:
-        throttle, brake = 0.0, -net
-
-    return np.array([throttle, brake, steer], dtype=np.float32)
 
 class CarlaEnv(gymnasium.Env):
     metadata = {"render_modes": ["human"], "render_fps": 60}
