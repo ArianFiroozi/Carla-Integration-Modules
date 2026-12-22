@@ -31,11 +31,20 @@ SUPPORTED_SIGNS_COUNT = 5
 LEAST_HEIGHT = -5
 
 
-def _init_runtime_files():
-    RUN_DIR.mkdir(parents=True, exist_ok=True)
-    CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
-    with open(PID_PATH, "w") as f:
+def _init_runtime_files(runtime_dir=None):
+    if runtime_dir is not None:
+        run_dir = Path(runtime_dir)
+        run_dir.mkdir(parents=True, exist_ok=True)
+        pid_path = run_dir / "training.pid"
+        heartbeat_path = run_dir / "heartbeat.txt"
+    else:
+        RUN_DIR.mkdir(parents=True, exist_ok=True)
+        CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
+        pid_path = PID_PATH
+        heartbeat_path = HEARTBEAT_PATH
+    with open(pid_path, "w") as f:
         f.write(str(os.getpid()))
+    return heartbeat_path
 
 
 class CarlaEnv(gymnasium.Env):
@@ -43,9 +52,9 @@ class CarlaEnv(gymnasium.Env):
     
     def __init__(self, map_path, walkers_count, vehicles_count, max_steps=40000, init_speed=0.5, action_mode="discrete",
                  random_ego_spawn=True, random_vehicle_spawn=True, smooth_steering=False, no_rendering=True,
-                 host="localhost", port=2000, tm_port=8000):
+                 host="localhost", port=2000, tm_port=8000, client=None, runtime_dir=None):
         super(CarlaEnv, self).__init__()
-        _init_runtime_files()
+        self._heartbeat_path = _init_runtime_files(runtime_dir=runtime_dir)
 
         self.host = host
         self.port = int(port)
@@ -59,7 +68,7 @@ class CarlaEnv(gymnasium.Env):
         # lane-invasion sensors, no cameras), so we can run the server WITHOUT rendering.
         # This massively reduces GPU load and is the main fix for RDP/virtual-GPU freezes.
         self.no_rendering = no_rendering
-        self.client = carla.Client(self.host, self.port)
+        self.client = client if client is not None else carla.Client(self.host, self.port)
         self.client.set_timeout(20.0)  # was 10.0; tolerate occasional slow ticks before erroring
 
         self.random_ego_spawn = random_ego_spawn
@@ -124,7 +133,7 @@ class CarlaEnv(gymnasium.Env):
         })
         
         self.last_heartbeat_time = time.time()
-        with open(HEARTBEAT_PATH, "w") as f:
+        with open(self._heartbeat_path, "w") as f:
             f.write(str(self.last_heartbeat_time))
 
 
@@ -351,7 +360,7 @@ class CarlaEnv(gymnasium.Env):
         # 4. Update Heartbeat
         current_time = time.time()
         if current_time - self.last_heartbeat_time >= 10.0:
-            with open(HEARTBEAT_PATH, "w") as f:
+            with open(self._heartbeat_path, "w") as f:
                 f.write(str(current_time))
             self.last_heartbeat_time = current_time
         

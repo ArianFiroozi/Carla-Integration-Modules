@@ -18,7 +18,8 @@ class ManualController:
                  demo_dir=bc_config.MANUAL_RECORD_DIR,
                  sleep_seconds=bc_config.MANUAL_SLEEP_SECONDS,
                  print_every=bc_config.MANUAL_PRINT_EVERY,
-                 debug_grids=bc_config.MANUAL_DEBUG_GRIDS):
+                 debug_grids=bc_config.MANUAL_DEBUG_GRIDS,
+                 key_pressed_fn=None):
 
         self.env = env
         self.demo_dir = Path(demo_dir)
@@ -26,6 +27,7 @@ class ManualController:
         self.sleep_seconds = sleep_seconds
         self.print_every = print_every
         self.debug_grids = debug_grids
+        self._is_pressed = key_pressed_fn if key_pressed_fn is not None else keyboard.is_pressed
 
     def _npify_obs(self, obs: dict):
         out = {}
@@ -89,24 +91,24 @@ class ManualController:
 
     def _get_action_from_keyboard(self):
         # speed mapping
-        if keyboard.is_pressed('up'):
+        if self._is_pressed('up'):
             speed_action = 0  # Accelerate
-        elif keyboard.is_pressed('down'):
+        elif self._is_pressed('down'):
             speed_action = 1  # Brake
-        elif keyboard.is_pressed('space'):
+        elif self._is_pressed('space'):
             speed_action = 2  # stop
-        elif keyboard.is_pressed('r'):
+        elif self._is_pressed('r'):
             speed_action = 3  # reverse
         else :
             speed_action = 4 # constant
             
-        if keyboard.is_pressed('left'):
+        if self._is_pressed('left'):
             turn_action = 1   # Steer left
-        elif keyboard.is_pressed('right'):
+        elif self._is_pressed('right'):
             turn_action = 0   # Steer right
-        elif keyboard.is_pressed('f'):
+        elif self._is_pressed('f'):
             turn_action = 3  # Go straight
-        elif keyboard.is_pressed('t'):
+        elif self._is_pressed('t'):
             turn_action = 2 # Do not turn
         else :
             turn_action = 3
@@ -184,7 +186,7 @@ class ManualController:
         done = False
 
         while True:
-            if keyboard.is_pressed("q"):
+            if self._is_pressed("q"):
                 print("Quit pressed.")
                 if record and len(steps) > 0:
                     self._save_episode(ep_idx, steps, base_name)
@@ -239,10 +241,10 @@ class ManualController:
 
                 print("Episode ended. Press 'u' to reset or 'q' to quit.")
                 while True:
-                    if keyboard.is_pressed("q"):
+                    if self._is_pressed("q"):
                         print("Exiting.")
                         return
-                    if keyboard.is_pressed("u"):
+                    if self._is_pressed("u"):
                         obs, _ = self.env.reset()
                         self._update_spectator()
                         done = False

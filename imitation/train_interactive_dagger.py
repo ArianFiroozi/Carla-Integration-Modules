@@ -48,6 +48,9 @@ class EnsembleDAgger:
         ensemble_size=None,
         data_dir=None,
         seed=None,
+        key_pressed_fn=None,
+        key_wait_fn=None,
+        sleep_fn=None,
     ):
         self.env = env
         self.wrapper = wrapper
@@ -56,6 +59,9 @@ class EnsembleDAgger:
         self.ensemble_size = ENSEMBLE_SIZE if ensemble_size is None else int(ensemble_size)
         self.data_dir = Path(DAGGER_DATA_DIR if data_dir is None else data_dir)
         self.seed = self.cfg.GLOBAL_SEED if seed is None else int(seed)
+        self._is_pressed = key_pressed_fn if key_pressed_fn is not None else keyboard.is_pressed
+        self._wait_key = key_wait_fn if key_wait_fn is not None else keyboard.wait
+        self._sleep = sleep_fn if sleep_fn is not None else time.sleep
 
         self.models = []
         self.optimizers = []
@@ -292,23 +298,23 @@ class EnsembleDAgger:
     # PHASE 3: THE FREEZE & HUMAN INTERVENTION
     # ==============================================================================
     def get_manual_action(self):
-        if keyboard.is_pressed('up'): speed_act = 0
-        elif keyboard.is_pressed('down'): speed_act = 1
-        elif keyboard.is_pressed('space'): speed_act = 2
-        elif keyboard.is_pressed('r'): speed_act = 3
+        if self._is_pressed('up'): speed_act = 0
+        elif self._is_pressed('down'): speed_act = 1
+        elif self._is_pressed('space'): speed_act = 2
+        elif self._is_pressed('r'): speed_act = 3
         else: speed_act = 4
 
-        if keyboard.is_pressed('left'): turn_act = 1
-        elif keyboard.is_pressed('right'): turn_act = 0
-        elif keyboard.is_pressed('f'): turn_act = 3
-        elif keyboard.is_pressed('t'): turn_act = 2
+        if self._is_pressed('left'): turn_act = 1
+        elif self._is_pressed('right'): turn_act = 0
+        elif self._is_pressed('f'): turn_act = 3
+        elif self._is_pressed('t'): turn_act = 2
         else: turn_act = 3
         return np.array([speed_act, turn_act], dtype=np.int64)
 
     def human_intervention(self, current_obs):
         print(f"\n[!] HIGH UNCERTAINTY DETECTED. Simulation Frozen.")
         print("[!] Press [ENTER] to take manual control for 200 steps.")
-        keyboard.wait('enter')
+        self._wait_key('enter')
         print(">>> HUMAN IN CONTROL <<<")
 
         intervention_buffer = []
@@ -335,7 +341,7 @@ class EnsembleDAgger:
                 print("[!] Episode terminated during intervention.")
                 break
 
-            time.sleep(bc_config.MANUAL_SLEEP_SECONDS)
+            self._sleep(bc_config.MANUAL_SLEEP_SECONDS)
 
         print(">>> HUMAN CONTROL COMPLETE. Freezing to Fine-Tune... <<<")
         return intervention_buffer, obs

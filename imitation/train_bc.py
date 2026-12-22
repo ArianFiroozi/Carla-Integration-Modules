@@ -501,7 +501,7 @@ def build_bc_model(mode, is_gaussian, grid_channels, scalar_dim, n_speed=None, n
     )
 
 
-def main():
+def main(argv=None):
 
     seed_everything(bc_config.GLOBAL_SEED)
     g = torch.Generator()
@@ -529,7 +529,7 @@ def main():
     parser.add_argument("--device", default=bc_config.DEVICE)
 
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     DATASET_PATH = None
     dataset_meta = None

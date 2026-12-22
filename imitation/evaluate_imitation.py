@@ -386,7 +386,7 @@ def load_policy_from_checkpoint(model_path, config_path):
     return policy, cfg
 
 
-def main():
+def main(argv=None, env_factory=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--map", type=str, default=bc_config.CARLA_MAP_PATH)
     parser.add_argument("--episodes", type=int, default=bc_config.EVAL_NUM_EPISODES)
@@ -409,7 +409,7 @@ def main():
     parser.add_argument("--crf", type=int, default=25, help="H.264 CRF quality (default: 25)")
     parser.add_argument("--out-dir", type=str, default=None, help="Optional explicit output directory (keeps test/ad-hoc runs separate from experiments/)")
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     seed_everything(args.seed)
     if args.no_record:
         args.record = False
@@ -449,7 +449,8 @@ def main():
     tb_dir.mkdir(exist_ok=True)
     tb_writer = SummaryWriter(str(tb_dir))
 
-    env = CarlaEnv(
+    env_cls = CarlaEnv if env_factory is None else env_factory
+    env = env_cls(
         map_path=args.map,
         walkers_count=bc_config.CARLA_WALKERS,
         vehicles_count=bc_config.CARLA_VEHICLES,

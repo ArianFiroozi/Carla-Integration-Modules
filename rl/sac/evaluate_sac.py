@@ -303,7 +303,7 @@ def run_eval_episode(
     }
 
 
-def main():
+def main(argv=None, env_factory=None):
     parser = argparse.ArgumentParser(description="Evaluate SAC agent")
     parser.add_argument("--map", type=str, default=cfg.CARLA_MAP_PATH)
     parser.add_argument("--episodes", type=int, default=30, help="Number of evaluation episodes")
@@ -332,7 +332,7 @@ def main():
     parser.add_argument("--carla-port", type=int, default=2000, help="CARLA RPC port (default: 2000)")
     parser.add_argument("--carla-tm-port", type=int, default=8000, help="CARLA Traffic Manager port (default: 8000)")
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     seed_everything(args.seed)
 
     # --no-record beats the config default (argparse can't turn off a default=True store_true)
@@ -392,7 +392,8 @@ def main():
     tb_writer = SummaryWriter(str(tb_dir))
 
     # Create environment
-    env = CarlaEnv(
+    env_cls = CarlaEnv if env_factory is None else env_factory
+    env = env_cls(
         map_path=args.map,
         walkers_count=cfg.CARLA_WALKERS,
         vehicles_count=cfg.CARLA_VEHICLES,

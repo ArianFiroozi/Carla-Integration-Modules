@@ -20,7 +20,7 @@ from config import bc_config
 
 
 
-if __name__ == "__main__":
+def main(argv=None, env_factory=None):
     from CarlaEnv.env import CarlaEnv
 
     parser = argparse.ArgumentParser()
@@ -35,8 +35,9 @@ if __name__ == "__main__":
     parser.add_argument("--record", action="store_true")
     parser.add_argument("--base-name", type=str, default=bc_config.MANUAL_BASE_NAME)
     parser.add_argument("--episodes", type=int, default=bc_config.DEFAULT_AUTOPILOT_EPISODES)
-    args = parser.parse_args()
-    env = CarlaEnv(
+    args = parser.parse_args(argv)
+    env_cls = CarlaEnv if env_factory is None else env_factory
+    env = env_cls(
         map_path=args.map,
         walkers_count=args.walkers,
         vehicles_count=args.vehicles,
@@ -72,4 +73,8 @@ if __name__ == "__main__":
     else:
         print(f"[ERROR] Unknown mode '{args.mode}'. Use 'autopilot' or 'manual'.")
         exit(1)
+
+
+if __name__ == "__main__":
+    main()
     
