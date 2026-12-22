@@ -312,14 +312,18 @@ class TestVehicleControllerAndSpawnersOffline:
         full_world = FakeWorld()
         full_world.spawn_always_fail = True
         full_world.max_try_spawn_calls = 200
-        spawn_pedestrians(full_world, num_pedestrians=3, seed=0)
+        assert spawn_pedestrians(full_world, num_pedestrians=3, seed=0) == []
+        assert spawn_pedestrians(full_world, num_pedestrians=0, seed=0) == []
 
     def test_step_peds_controls_newly_respawned_walker_not_destroyed_actor(self):
         """
         Strict contract: when a walker falls below z < -10 and is respawned in `step_peds`,
-        control must be applied to the newly spawned walker (and retries must be bounded).
+        control must be applied to the newly spawned walker (filtering only pedestrians,
+        with bounded respawn retries).
         """
-        world = FakeWorld(blueprint_library=FakeBlueprintLibrary(["walker.pedestrian.0001"]))
+        world = FakeWorld(
+            blueprint_library=FakeBlueprintLibrary(["controller.ai.walker", "walker.pedestrian.0001"])
+        )
         fallen = FakeActor(1, "walker.pedestrian.0001", world, transform=FakeTransform(FakeLocation(0.0, 0.0, -15.0)))
         world._actors.append(fallen)
         walkers = [fallen]
@@ -327,9 +331,24 @@ class TestVehicleControllerAndSpawnersOffline:
         step_peds(world, walkers, rng=random.Random(0))
         new_walker = walkers[0]
         assert new_walker is not fallen and new_walker.is_alive
+        assert new_walker.type_id.startswith("walker.pedestrian.")
         assert len(new_walker.applied_controls) == 1, (
             "step_peds applied WalkerControl to the destroyed old walker instead of the respawned new_guy"
         )
+
+        # Bounded retries when respawn spawn points are all occupied (must not hang)
+        blocked_world = FakeWorld()
+        blocked_world.spawn_always_fail = True
+        blocked_world.max_try_spawn_calls = 50
+        stuck = FakeActor(
+            2, "walker.pedestrian.0001", blocked_world, transform=FakeTransform(FakeLocation(0.0, 0.0, -15.0))
+        )
+        blocked_world._actors.append(stuck)
+        step_peds(blocked_world, [stuck], rng=random.Random(0))
+        assert len(stuck.applied_controls) == 0
+
+        # Empty walkers list is a clean no-op
+        step_peds(world, [], rng=random.Random(0))
 
     def test_lane_angle_wraps_output_within_minus_pi_to_pi(self):
         """
@@ -343,3 +362,13 @@ class TestVehicleControllerAndSpawnersOffline:
             f"compute_lane_angle returned unwrapped angle {diff:.4f} rad outside [-pi, pi]"
         )
         assert diff == pytest.approx(math.radians(2.0), abs=1e-5)
+
+        # Symmetric reverse seam crossing: road=-179 deg, car=+179 deg -> -2 deg
+        diff_rev = compute_lane_angle((math.cos(r_rad), math.sin(r_rad)), (math.cos(c_rad), math.sin(c_rad)))
+        assert -math.pi <= diff_rev <= math.pi
+        assert diff_rev == pytest.approx(math.radians(-2.0), abs=1e-5)
+
+        # Opposite headings (+180 deg) remain inside [-pi, pi]
+        diff_opp = compute_lane_angle((-1.0, 0.0), (1.0, 0.0))
+        assert -math.pi <= diff_opp <= math.pi
+        assert abs(diff_opp) == pytest.approx(math.pi, abs=1e-5)

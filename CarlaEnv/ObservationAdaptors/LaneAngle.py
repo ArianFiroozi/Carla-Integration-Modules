@@ -1,11 +1,12 @@
 import numpy as np
-import torch
+
 
 def compute_lane_angle(car_fwd_xy, road_fwd_xy):
-    """Compute raw heading difference (car_heading - road_angle) in radians."""
+    """Compute wrapped heading difference (car_heading - road_angle) in [-pi, pi] radians."""
     road_angle = np.arctan2(road_fwd_xy[1], road_fwd_xy[0])
     car_heading = np.arctan2(car_fwd_xy[1], car_fwd_xy[0])
-    return car_heading - road_angle
+    diff = float(car_heading - road_angle)
+    return float(((diff + np.pi) % (2.0 * np.pi)) - np.pi)
 
 
 def get_lane_angle(ego_vehicle, world_map):
