@@ -1,9 +1,6 @@
-from multiprocessing.util import info
-
 from gymnasium import spaces
 import gymnasium
 import numpy as np
-import torch
 from CarlaEnv.ObservationAdaptors import *
 from CarlaEnv.VehicleControl import *
 from CarlaEnv.LoadOpenDrive2 import *
@@ -109,23 +106,23 @@ class CarlaEnv(gymnasium.Env):
             self.action_space = spaces.MultiDiscrete([5,4])
         elif self.action_mode == "continuous":
             self.action_space = spaces.Box(
-                low=np.array([0.0, 0.0, -1.0]), 
-                high=np.array([1.0, 1.0, 1.0]), 
-                dtype=np.float32
+                low=np.array([0.0, 0.0, -1.0], dtype=np.float32),
+                high=np.array([1.0, 1.0, 1.0], dtype=np.float32),
+                dtype=np.float32,
             )
         else:
             raise ValueError(f"Unsupported action_mode: {self.action_mode}")
 
         self.observation_space = spaces.Dict({
-            "speed_x": spaces.Box(low=-torch.inf, high=torch.inf, shape=(25, 11), dtype=np.float32),
-            "speed_y": spaces.Box(low=-torch.inf, high=torch.inf, shape=(25, 11), dtype=np.float32),
+            "speed_x": spaces.Box(low=-np.inf, high=np.inf, shape=(25, 11), dtype=np.float32),
+            "speed_y": spaces.Box(low=-np.inf, high=np.inf, shape=(25, 11), dtype=np.float32),
             "presence": spaces.Box(low=0, high=9, shape=(25, 11), dtype=np.int64),
-            "lane_angle": spaces.Box(low=-torch.pi, high=torch.pi, shape=(1,), dtype=np.float32),
+            "lane_angle": spaces.Box(low=-np.pi, high=np.pi, shape=(1,), dtype=np.float32),
             "max_speed": spaces.Box(low=0, high=200, shape=(1,), dtype=np.float32),
-            "traffic_signs": spaces.Box(low=0, high=1, shape=(SUPPORTED_SIGNS_COUNT,), dtype=np.float32),  
+            "traffic_signs": spaces.Box(low=0, high=1, shape=(SUPPORTED_SIGNS_COUNT,), dtype=np.float32),
             "ego_speed_x": spaces.Box(low=-np.inf, high=np.inf, shape=(1,), dtype=np.float32),
             "ego_speed_y": spaces.Box(low=-np.inf, high=np.inf, shape=(1,), dtype=np.float32),
-            "ego_in_lane_position_x": spaces.Box(low=-100, high=100, shape=(1,), dtype=np.float32),  
+            "ego_in_lane_position_x": spaces.Box(low=-100, high=100, shape=(1,), dtype=np.float32),
             "throttle": spaces.Box(low=0, high=1, shape=(1,), dtype=np.float32),
             "brake": spaces.Box(low=0, high=1, shape=(1,), dtype=np.float32),
             "steering_angle": spaces.Box(low=-1, high=1, shape=(1,), dtype=np.float32),
@@ -164,8 +161,8 @@ class CarlaEnv(gymnasium.Env):
         except Exception as e:
             print(f"[WARN] world actor cleanup failed: {e}")
 
-    def reset(self, seed=None):
-        super().reset(seed=seed)
+    def reset(self, seed=None, options=None):
+        super().reset(seed=seed, options=options)
         self.current_step = 0
         self.prev_steer = 0.0
 
@@ -232,6 +229,10 @@ class CarlaEnv(gymnasium.Env):
 
         # Tick again so ego sensors + physics start stable
         self.world.tick()
+        # Clear any collision or lane-invasion flags triggered during spawn settling
+        self.vehicle_controller.collision_happened = False
+        self.vehicle_controller.lane_invaded = False
+        self.vehicle_controller.last_collision = None
         return self._get_observation(), {}
 
     def _apply_sync(self, fixed_dt=0.05):
@@ -399,9 +400,9 @@ class CarlaEnv(gymnasium.Env):
         lateral_offset = -dx_global * np.sin(theta) + dy_global * np.cos(theta)
 
         return {
-            "speed_x": x_speed_matrix,
-            "speed_y": y_speed_matrix,
-            "presence": presence_matrix,
+            "speed_x": np.asarray(x_speed_matrix, dtype=np.float32),
+            "speed_y": np.asarray(y_speed_matrix, dtype=np.float32),
+            "presence": np.asarray(presence_matrix, dtype=np.int64),
             "lane_angle": np.array([lane_angle], dtype=np.float32),
             "traffic_signs": traffic_signs,
             "max_speed": np.array([100.0], dtype=np.float32),
@@ -419,11 +420,11 @@ class CarlaEnv(gymnasium.Env):
 
     def _encode_traffic_signs(self):
         traffic_signs = self._get_nearby_traffic_signs()
-        encoded_signs = np.zeros(SUPPORTED_SIGNS_COUNT)
+        encoded_signs = np.zeros(SUPPORTED_SIGNS_COUNT, dtype=np.float32)
         for sign in traffic_signs:
             if sign.type.isdigit():
                 sign_index = int(sign.type) % SUPPORTED_SIGNS_COUNT
-                encoded_signs[sign_index] = 1
+                encoded_signs[sign_index] = 1.0
         return encoded_signs
 
     def _process_traffic_signs(self, traffic_signs):

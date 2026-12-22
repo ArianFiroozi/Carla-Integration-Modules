@@ -6,6 +6,7 @@ the lightweight `tests/fake_carla.py` harness (no running CARLA server required)
 
 import math
 import random
+import warnings
 
 import numpy as np
 import pytest
@@ -162,6 +163,9 @@ class TestCarlaEnvOfflineContracts:
             pytest.fail(f"CarlaEnv.reset() violates Gymnasium signature (missing options=None): {exc}")
 
         world.on_tick = None
+        assert env.vehicle_controller.collision_happened is False
+        assert env.vehicle_controller.lane_invaded is False
+        assert env.vehicle_controller.last_collision is None
         _, _, terminated, _, info = env.step(np.array([0.2, 0.0, 0.0], dtype=np.float32))
         assert terminated is False and info["is_terminal_crash"] == 0, (
             "Settling-tick collision during reset() leaked into step 1 as an immediate crash"
@@ -178,19 +182,28 @@ class TestCarlaEnvOfflineContracts:
         and `lane_angle` wrapped within `[-pi, pi]`).
         """
         world = FakeWorld(world_map=FakeMap(road_yaw_deg=179.0))
-        env, _ = _make_offline_env(tmp_path, world=world, action_mode="continuous")
-        obs, _ = env.reset(seed=6)
-        # Put ego across the +-180 deg seam relative to road_yaw=179 deg
-        env.ego_vehicle._transform.rotation.yaw = -179.0
-        obs, _, _, _, _ = env.step(np.array([0.2, 0.0, 0.0], dtype=np.float32))
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", UserWarning)
+            env, _ = _make_offline_env(tmp_path, world=world, action_mode="continuous")
+            reset_obs, _ = env.reset(seed=6)
+            assert env.observation_space.contains(reset_obs), (
+                "Observation returned by reset() failed env.observation_space.contains(obs)"
+            )
+            # Put ego across the +-180 deg seam relative to road_yaw=179 deg
+            env.ego_vehicle._transform.rotation.yaw = -179.0
+            obs, _, _, _, _ = env.step(np.array([0.2, 0.0, 0.0], dtype=np.float32))
+            assert env.observation_space.contains(obs), "Returned obs failed env.observation_space.contains(obs)"
 
+        assert not caught, f"Unexpected Gymnasium warnings: {[str(w.message) for w in caught]}"
+        assert isinstance(obs["speed_x"], np.ndarray) and obs["speed_x"].dtype == np.float32
+        assert isinstance(obs["speed_y"], np.ndarray) and obs["speed_y"].dtype == np.float32
+        assert isinstance(obs["presence"], np.ndarray) and obs["presence"].dtype == np.int64
         assert obs["traffic_signs"].dtype == np.float32, (
             f"obs['traffic_signs'] has dtype {obs['traffic_signs'].dtype}, expected float32"
         )
         assert -math.pi <= float(obs["lane_angle"][0]) <= math.pi, (
             f"obs['lane_angle'] = {float(obs['lane_angle'][0]):.4f} outside [-pi, pi]"
         )
-        assert env.observation_space.contains(obs), "Returned obs failed env.observation_space.contains(obs)"
         env.close()
 
 
