@@ -224,23 +224,32 @@ def run_eval_episode(env, agent, wrapper, max_steps):
     rewards = []
     terminated_flag = False
     truncated_flag = False
+    tick_failed_flag = False
 
     for t in range(max_steps):
         grid, scalars = wrapper.preprocess(obs)
         grid_t, scalars_t = wrapper.to_tensor(grid, scalars)
         action = agent.select_action(grid_t, scalars_t, evaluate=True)[0]
         obs, reward, terminated, truncated, info = env.step(action)
+        if isinstance(info, dict) and info.get("tick_failed_recovery"):
+            tick_failed_flag = True
+            break
         rewards.append(float(reward))
         if terminated or truncated:
             terminated_flag = terminated
             truncated_flag = truncated
             break
 
+    end_reason = (
+        "tick_failed_recovery"
+        if tick_failed_flag
+        else ("terminated" if terminated_flag else ("truncated" if truncated_flag else "max_steps"))
+    )
     return {
         "return": float(np.sum(rewards)),
         "mean_reward": float(np.mean(rewards)) if rewards else 0.0,
         "length": len(rewards),
-        "end_reason": "terminated" if terminated_flag else ("truncated" if truncated_flag else "max_steps"),
+        "end_reason": end_reason,
     }
 
 def evaluate(agent, env, wrapper, episodes, max_steps):
@@ -470,6 +479,16 @@ def main(argv=None, env_factory=None):
                 raw_action = np.asarray(raw_action, dtype=np.float32)
 
                 next_obs, reward, terminated, truncated, info = env.step(raw_action)
+                # Skip spliced transitions when CarlaEnv recovered from a transient tick failure:
+                # `next_obs` belongs to a freshly spawned episode, not the post-action state.
+                if isinstance(info, dict) and info.get("tick_failed_recovery"):
+                    print("[WARN] Skipping tick_failed_recovery transition and resetting episode state.")
+                    obs = next_obs
+                    wrapper.reset()
+                    grid, scalars = wrapper.preprocess(obs)
+                    episode_reward, episode_len, episode_start = 0.0, 0, time.time()
+                    continue
+
                 # Bootstrap mask is 1 only on true terminations (crashes), NOT max-steps timeouts.
                 done = terminated
                 episode_done = terminated or truncated

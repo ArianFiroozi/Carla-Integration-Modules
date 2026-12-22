@@ -32,6 +32,7 @@ from tests.factories import (
     make_sac_cfg,
     make_sample_norm_stats,
 )
+from utils.obs_wrapper import CarlaObsWrapper
 from utils.seed_utils import seed_everything
 
 
@@ -756,11 +757,19 @@ class TestSACTrainingLoopAndResumeContracts:
         assert state["triggered"] is True
         exp_dir = next(d for d in save_dir.iterdir() if d.is_dir())
         buf = train_sac.load_full_checkpoint(exp_dir, device="cpu")["checkpoint_state"]["replay_buffer"]
+        assert buf.online_size == 3, f"Expected 3 non-recovery transitions, got {buf.online_size}"
         vx_diffs = np.abs(buf.scalar_obs[: buf.online_size, 2] - buf.next_scalar_obs[: buf.online_size, 2])
         assert float(vx_diffs.max()) < 0.5, (
             f"train_sac stored a spliced tick_failed_recovery transition across unrelated spawns: "
             f"|vx_s - vx_s'| = {np.round(vx_diffs, 3).tolist()}"
         )
+
+        # Inline run_eval_episode must also stop cleanly on tick_failed_recovery without logging 0.0 reward
+        eval_env = _TickFailOnceEnv(max_steps=10)
+        wrapper = CarlaObsWrapper(norm_stats=make_sample_norm_stats(), device="cpu")
+        eval_res = train_sac.run_eval_episode(eval_env, SACAgent(device="cpu", cfg=train_sac.cfg), wrapper, max_steps=10)
+        assert eval_res["end_reason"] == "tick_failed_recovery"
+        assert eval_res["length"] == 1
 
 
 # ---------------------------------------------------------------------------
@@ -1054,8 +1063,16 @@ class TestAWACCheckpointingAndTrainingLoopContracts:
         assert state["triggered"] is True
         exp_dir = next(d for d in save_dir.iterdir() if d.is_dir())
         buf = train_awac.load_full_checkpoint(exp_dir, device="cpu")["checkpoint_state"]["replay_buffer"]
+        assert buf.online_size == 3, f"Expected 3 non-recovery transitions, got {buf.online_size}"
         vx_diffs = np.abs(buf.scalar_obs[: buf.online_size, 2] - buf.next_scalar_obs[: buf.online_size, 2])
         assert float(vx_diffs.max()) < 0.5, (
             f"train_awac stored a spliced tick_failed_recovery transition across unrelated spawns: "
             f"|vx_s - vx_s'| = {np.round(vx_diffs, 3).tolist()}"
         )
+
+        # Inline run_eval_episode must also stop cleanly on tick_failed_recovery without logging 0.0 reward
+        eval_env = _TickFailOnceEnv(max_steps=10)
+        wrapper = CarlaObsWrapper(norm_stats=make_sample_norm_stats(), device="cpu")
+        eval_res = train_awac.run_eval_episode(eval_env, AWACAgent(device="cpu", cfg=train_awac.cfg), wrapper, max_steps=10)
+        assert eval_res["end_reason"] == "tick_failed_recovery"
+        assert eval_res["length"] == 1
