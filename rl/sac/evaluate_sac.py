@@ -37,20 +37,37 @@ from scipy import stats as scipy_stats
 DEVICE = cfg.DEVICE
 
 
-def load_norm_stats_from_bc_checkpoint():
+def load_norm_stats_from_bc_checkpoint(bc_checkpoint_path=None):
     """Try to find normalization stats from the BC experiment folder."""
-    try:
-        bc_ckpt = Path(cfg.BC_CHECKPOINT_PATH)
-        exp_dir = bc_ckpt.parents[1]
-        config_path = exp_dir / "config.json"
-        if config_path.exists():
-            with open(config_path, "r") as f:
-                data = json.load(f)
-            stats = data.get("dataset_meta", {}).get("normalization_stats", {})
-            return stats
-    except Exception:
-        pass
+    candidates = []
+    if bc_checkpoint_path is not None:
+        candidates.append(Path(bc_checkpoint_path))
+    default_bc = Path(cfg.BC_CHECKPOINT_PATH)
+    if default_bc not in candidates:
+        candidates.append(default_bc)
+
+    for bc_ckpt in candidates:
+        try:
+            exp_dir = bc_ckpt.parents[1]
+            config_path = exp_dir / "config.json"
+            if config_path.exists():
+                with open(config_path, "r") as f:
+                    data = json.load(f)
+                stats = data.get("dataset_meta", {}).get("normalization_stats", {})
+                if stats:
+                    return stats
+        except Exception:
+            pass
     return {}
+
+
+def _safe_wilcoxon(a, b):
+    """Paired Wilcoxon signed-rank test, returning (0.0, 1.0) when all paired diffs are zero."""
+    diff = np.asarray(a, dtype=np.float64) - np.asarray(b, dtype=np.float64)
+    if diff.size == 0 or np.all(diff == 0.0):
+        return 0.0, 1.0
+    stat, pval = scipy_stats.wilcoxon(a, b)
+    return float(stat), float(pval)
 
 
 def get_latest_experiment(root):
@@ -315,9 +332,8 @@ def main():
     parser.add_argument("--carla-port", type=int, default=2000, help="CARLA RPC port (default: 2000)")
     parser.add_argument("--carla-tm-port", type=int, default=8000, help="CARLA Traffic Manager port (default: 8000)")
 
-    seed_everything(bc_config.GLOBAL_SEED)
-
     args = parser.parse_args()
+    seed_everything(args.seed)
 
     # --no-record beats the config default (argparse can't turn off a default=True store_true)
     if args.no_record:
@@ -333,8 +349,11 @@ def main():
     print(f"Using model: {model_path}")
     print(f"Using config: {config_path}")
 
+    # Resolve this experiment's parent BC checkpoint once so norm_stats and bc_anchor stay consistent
+    bc_ckpt_path = resolve_bc_checkpoint_for_exp(config_path)
+
     # Load normalization stats
-    norm_stats = load_norm_stats_from_bc_checkpoint()
+    norm_stats = load_norm_stats_from_bc_checkpoint(bc_ckpt_path)
     if not norm_stats:
         print("[WARN] No normalization stats found. Using empty stats.")
 
@@ -345,7 +364,7 @@ def main():
     print("Model loaded successfully!")
 
     # Optional parent BC anchor for Brain X-ray (gracefully skipped if checkpoint missing)
-    bc_anchor = BCAnchorEvaluator.try_load(resolve_bc_checkpoint_for_exp(config_path), device=device, bc_cfg=bc_config)
+    bc_anchor = BCAnchorEvaluator.try_load(bc_ckpt_path, device=device, bc_cfg=bc_config)
 
     # Create wrapper
     wrapper = CarlaObsWrapper(
@@ -541,109 +560,112 @@ def main():
             except Exception as e:
                 print(f"[DIAG WARN] Auto-diagnostics failed (eval data is intact): {e}")
 
+        # ---------- Comparison Model (if requested) ----------
+        if args.compare_with:
+            print("\n" + "="*50)
+            print("COMPARISON MODE")
+            print(f"Loading comparison model from: {args.compare_with}")
+            compare_model_path = Path(args.compare_with)
+            if not compare_model_path.exists():
+                print(f"[ERROR] Comparison model not found at {compare_model_path}")
+            else:
+                # Load second agent (no tensorboard logs, no videos, no per-episode saves)
+                compare_agent = SACAgent(device=device)
+                compare_agent.load(compare_model_path)
+                compare_agent.actor.eval()
+
+                compare_returns = []
+                compare_lengths = []
+
+                t0_compare = time.time()
+                for ep in range(num_episodes):
+                    print(f"Comparison Episode {ep+1}/{num_episodes}")
+                    # Run same episode seed, no video (unless you want, but we skip)
+                    result_cmp = run_eval_episode(
+                        env=env,
+                        agent=compare_agent,
+                        wrapper=wrapper,
+                        max_steps=args.max_steps,
+                        record_video=False,           # no video for comparison
+                        video_path=None,
+                        update_spectator_flag=not args.no_spectator,
+                        seed=episode_seeds[ep],
+                    )
+                    compare_returns.append(result_cmp["return"])
+                    compare_lengths.append(result_cmp["length"])
+
+                compare_time = time.time() - t0_compare
+                compare_returns = np.array(compare_returns)
+                compare_lengths = np.array(compare_lengths)
+
+                # Wilcoxon signed-rank test on returns and lengths (guarded against all-zero diffs)
+                stat_return, p_return = _safe_wilcoxon(primary_returns, compare_returns)
+                stat_length, p_length = _safe_wilcoxon(primary_lengths, compare_lengths)
+
+                print("\n--- Comparison Results ---")
+                print(f"Primary model   : mean return={primary_returns.mean():.2f} ± {primary_returns.std():.2f}, mean length={primary_lengths.mean():.1f} ± {primary_lengths.std():.1f}")
+                print(f"Comparison model: mean return={compare_returns.mean():.2f} ± {compare_returns.std():.2f}, mean length={compare_lengths.mean():.1f} ± {compare_lengths.std():.1f}")
+                print(f"Mean difference (primary - comparison): return={primary_returns.mean()-compare_returns.mean():.2f}, length={primary_lengths.mean()-compare_lengths.mean():.1f}")
+                print(f"Wilcoxon test on returns: statistic={stat_return:.2f}, p-value={p_return:.4f}")
+                print(f"Wilcoxon test on lengths: statistic={stat_length:.2f}, p-value={p_length:.4f}")
+
+                # Plot distributions side-by-side
+                fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+                axes[0].hist(primary_returns, alpha=0.7, label="Primary", bins=max(10, num_episodes//3), color="steelblue")
+                axes[0].hist(compare_returns, alpha=0.7, label="Comparison", bins=max(10, num_episodes//3), color="darkorange")
+                axes[0].axvline(primary_returns.mean(), color="steelblue", linestyle="--", linewidth=1.5)
+                axes[0].axvline(compare_returns.mean(), color="darkorange", linestyle="--", linewidth=1.5)
+                axes[0].set_xlabel("Return")
+                axes[0].set_ylabel("Frequency")
+                axes[0].set_title(f"Returns distribution\n(Wilcoxon p={p_return:.3f})")
+                axes[0].legend()
+
+                axes[1].hist(primary_lengths, alpha=0.7, label="Primary", bins=max(10, num_episodes//3), color="steelblue")
+                axes[1].hist(compare_lengths, alpha=0.7, label="Comparison", bins=max(10, num_episodes//3), color="darkorange")
+                axes[1].axvline(primary_lengths.mean(), color="steelblue", linestyle="--", linewidth=1.5)
+                axes[1].axvline(compare_lengths.mean(), color="darkorange", linestyle="--", linewidth=1.5)
+                axes[1].set_xlabel("Length")
+                axes[1].set_ylabel("Frequency")
+                axes[1].set_title(f"Lengths distribution\n(Wilcoxon p={p_length:.3f})")
+                axes[1].legend()
+
+                plt.tight_layout()
+                plot_path = current_eval_dir / "comparison_plot.png"
+                plt.savefig(plot_path)
+                plt.close()
+                print(f"Comparison plot saved to: {plot_path}")
+
+                # Also save a comparison JSON
+                comparison_summary = {
+                    "primary_model": str(model_path),
+                    "comparison_model": str(compare_model_path),
+                    "primary_return_mean": float(primary_returns.mean()),
+                    "primary_return_std": float(primary_returns.std()),
+                    "comparison_return_mean": float(compare_returns.mean()),
+                    "comparison_return_std": float(compare_returns.std()),
+                    "primary_length_mean": float(primary_lengths.mean()),
+                    "primary_length_std": float(primary_lengths.std()),
+                    "comparison_length_mean": float(compare_lengths.mean()),
+                    "comparison_length_std": float(compare_lengths.std()),
+                    "wilcoxon_return_pvalue": float(p_return),
+                    "wilcoxon_length_pvalue": float(p_length),
+                    "episodes": num_episodes,
+                }
+                comparison_json_path = current_eval_dir / "comparison_summary.json"
+                with open(comparison_json_path, "w") as f:
+                    json.dump(comparison_summary, f, indent=2)
+
     finally:
         live_window.close()
-
-    # ---------- Comparison Model (if requested) ----------
-    if args.compare_with:
-        print("\n" + "="*50)
-        print("COMPARISON MODE")
-        print(f"Loading comparison model from: {args.compare_with}")
-        compare_model_path = Path(args.compare_with)
-        if not compare_model_path.exists():
-            print(f"[ERROR] Comparison model not found at {compare_model_path}")
-        else:
-            # Load second agent (no tensorboard logs, no videos, no per-episode saves)
-            compare_agent = SACAgent(device=device)
-            compare_agent.load(compare_model_path)
-            compare_agent.actor.eval()
-
-            compare_returns = []
-            compare_lengths = []
-
-            t0_compare = time.time()
-            for ep in range(num_episodes):
-                print(f"Comparison Episode {ep+1}/{num_episodes}")
-                # Run same episode seed, no video (unless you want, but we skip)
-                result_cmp = run_eval_episode(
-                    env=env,
-                    agent=compare_agent,
-                    wrapper=wrapper,
-                    max_steps=args.max_steps,
-                    record_video=False,           # no video for comparison
-                    video_path=None,
-                    update_spectator_flag=not args.no_spectator,
-                    seed=episode_seeds[ep],
-                )
-                compare_returns.append(result_cmp["return"])
-                compare_lengths.append(result_cmp["length"])
-
-            compare_time = time.time() - t0_compare
-            compare_returns = np.array(compare_returns)
-            compare_lengths = np.array(compare_lengths)
-
-            # Wilcoxon signed-rank test on returns and lengths
-            stat_return, p_return = scipy_stats.wilcoxon(primary_returns, compare_returns)
-            stat_length, p_length = scipy_stats.wilcoxon(primary_lengths, compare_lengths)
-
-            print("\n--- Comparison Results ---")
-            print(f"Primary model   : mean return={primary_returns.mean():.2f} ± {primary_returns.std():.2f}, mean length={primary_lengths.mean():.1f} ± {primary_lengths.std():.1f}")
-            print(f"Comparison model: mean return={compare_returns.mean():.2f} ± {compare_returns.std():.2f}, mean length={compare_lengths.mean():.1f} ± {compare_lengths.std():.1f}")
-            print(f"Mean difference (primary - comparison): return={primary_returns.mean()-compare_returns.mean():.2f}, length={primary_lengths.mean()-compare_lengths.mean():.1f}")
-            print(f"Wilcoxon test on returns: statistic={stat_return:.2f}, p-value={p_return:.4f}")
-            print(f"Wilcoxon test on lengths: statistic={stat_length:.2f}, p-value={p_length:.4f}")
-
-            # Plot distributions side-by-side
-            fig, axes = plt.subplots(1, 2, figsize=(12, 5))
-            axes[0].hist(primary_returns, alpha=0.7, label="Primary", bins=max(10, num_episodes//3), color="steelblue")
-            axes[0].hist(compare_returns, alpha=0.7, label="Comparison", bins=max(10, num_episodes//3), color="darkorange")
-            axes[0].axvline(primary_returns.mean(), color="steelblue", linestyle="--", linewidth=1.5)
-            axes[0].axvline(compare_returns.mean(), color="darkorange", linestyle="--", linewidth=1.5)
-            axes[0].set_xlabel("Return")
-            axes[0].set_ylabel("Frequency")
-            axes[0].set_title(f"Returns distribution\n(Wilcoxon p={p_return:.3f})")
-            axes[0].legend()
-
-            axes[1].hist(primary_lengths, alpha=0.7, label="Primary", bins=max(10, num_episodes//3), color="steelblue")
-            axes[1].hist(compare_lengths, alpha=0.7, label="Comparison", bins=max(10, num_episodes//3), color="darkorange")
-            axes[1].axvline(primary_lengths.mean(), color="steelblue", linestyle="--", linewidth=1.5)
-            axes[1].axvline(compare_lengths.mean(), color="darkorange", linestyle="--", linewidth=1.5)
-            axes[1].set_xlabel("Length")
-            axes[1].set_ylabel("Frequency")
-            axes[1].set_title(f"Lengths distribution\n(Wilcoxon p={p_length:.3f})")
-            axes[1].legend()
-
-            plt.tight_layout()
-            plot_path = current_eval_dir / "comparison_plot.png"
-            plt.savefig(plot_path)
-            plt.close()
-            print(f"Comparison plot saved to: {plot_path}")
-
-            # Also save a comparison JSON
-            comparison_summary = {
-                "primary_model": str(model_path),
-                "comparison_model": str(compare_model_path),
-                "primary_return_mean": float(primary_returns.mean()),
-                "primary_return_std": float(primary_returns.std()),
-                "comparison_return_mean": float(compare_returns.mean()),
-                "comparison_return_std": float(compare_returns.std()),
-                "primary_length_mean": float(primary_lengths.mean()),
-                "primary_length_std": float(primary_lengths.std()),
-                "comparison_length_mean": float(compare_lengths.mean()),
-                "comparison_length_std": float(compare_lengths.std()),
-                "wilcoxon_return_pvalue": float(p_return),
-                "wilcoxon_length_pvalue": float(p_length),
-                "episodes": num_episodes,
-            }
-            comparison_json_path = current_eval_dir / "comparison_summary.json"
-            with open(comparison_json_path, "w") as f:
-                json.dump(comparison_summary, f, indent=2)
-
-    # Final cleanup
-    try:
-        env.close()
-    except Exception:
-        pass
+        try:
+            tb_writer.flush()
+            tb_writer.close()
+        except Exception:
+            pass
+        try:
+            env.close()
+        except Exception:
+            pass
 
 
 if __name__ == "__main__":
