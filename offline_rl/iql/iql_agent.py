@@ -36,7 +36,8 @@ class IQLValueNet(nn.Module):
             cnn_channels=getattr(c, "CNN_CHANNELS", [16, 32, 64]),
             kernel_sizes=getattr(c, "KERNEL_SIZES", [3, 3, 3]),
             n_mlp_layers=getattr(c, "SCALAR_N_MLP_LAYERS", 2),
-            mlp_hidden_size=getattr(c, "SCALAR_MLP_HIDDEN_SIZE", 32)
+            mlp_hidden_size=getattr(c, "SCALAR_MLP_HIDDEN_SIZE", 32),
+            dropout=0.0,
         )
         self.v_head = nn.Sequential(
             nn.Linear(getattr(c, "LATENT_DIM", _default_cfg.LATENT_DIM), getattr(c, "HEAD_MLP_HIDDEN_SIZE", 64)),
@@ -66,6 +67,9 @@ class IQLAgent:
         ).to(self.device)
         
         self.critic_target = copy.deepcopy(self.critic).to(self.device)
+        self.critic_target.eval()
+        for p in self.critic_target.parameters():
+            p.requires_grad = False
         self.value_net = IQLValueNet(cfg=net_cfg).to(self.device)
 
         self.actor_opt = optim.Adam(self.actor.parameters(), lr=self.cfg.ACTOR_LR)
@@ -78,6 +82,8 @@ class IQLAgent:
         self.train_step += 1
         c = self.cfg
         grid, scalars, actions_exp, rewards, next_grid, next_scalars, dones = replay_buffer.sample(c.BATCH_SIZE)
+        rewards = rewards.view(-1, 1)
+        dones = dones.view(-1, 1)
 
         with torch.no_grad():
             q1_target, q2_target = self.critic_target(grid, scalars, actions_exp)
@@ -112,7 +118,7 @@ class IQLAgent:
         mean, log_std = self.actor(grid, scalars)
         nll = squashed_gaussian_nll(mean, log_std, actions_exp, self.actor.action_scale, self.actor.action_bias)
         
-        actor_loss = (weights.squeeze() * nll).mean()
+        actor_loss = (weights.squeeze(-1) * nll).mean()
 
         self.actor_opt.zero_grad()
         actor_loss.backward()

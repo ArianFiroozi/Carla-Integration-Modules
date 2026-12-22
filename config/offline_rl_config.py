@@ -15,10 +15,10 @@ MAX_STEPS = 2000              # max steps per episode (same as env)
 # ---------- Paths ----------
 # Root directory where Behavior Cloning experiments and checkpoints are stored
 BC_CHECKPOINTS_ROOT = REPO_ROOT / "experiments" / "bc" 
-# NOTE: the original offline_noisy_data is gone (offline_rl/data is empty after the lab sync).
-# Point IQL/AWAC at the BC demos, which have the same npz format incl. a 'rewards' key (178 eps).
-# (To do offline RL *properly* later, re-record diverse/noisy rollouts via offline_rl/record_demos.py.)
-SAVE_DIR = REPO_ROOT / "imitation" / "data" / "demos" / "map1_30car"
+# Directory for continuous (T, 3) float offline RL rollouts recorded by offline_rl/record_fake_demos.py.
+# Kept separate from imitation/data/demos/map1_30car (which stores discrete (T, 2) int64 manual demos
+# incompatible with IQLAgent's continuous 3-D action space and must not be polluted by noisy rollouts).
+SAVE_DIR = REPO_ROOT / "offline_rl" / "data"
 # Number of episodes of data to collect for offline RL training sets
 COLLECT_EPISODES = 500
 # Specific Behavior Cloning model checkpoint file path to use for offline data collection/warmup

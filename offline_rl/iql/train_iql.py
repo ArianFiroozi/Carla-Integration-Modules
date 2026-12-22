@@ -29,40 +29,68 @@ def load_norm_stats():
     return {}
 
 def populate_buffer(buffer, wrapper, data_dir):
-    data_files = glob.glob(os.path.join(data_dir, "*.npz"))
-    # data_files = data_files[:3]
+    data_files = sorted(glob.glob(os.path.join(data_dir, "*.npz")))
     print(f"\n[INFO] Found {len(data_files)} episode files in {data_dir}", flush=True)
     total_transitions = 0
-    
+    expected_action_dim = (
+        buffer.actions.shape[1]
+        if buffer.actions is not None
+        else int(getattr(cfg, "ACTION_DIM", 3))
+    )
+
     for f in tqdm(data_files, desc="Loading Offline Data", unit="ep"):
-        d = np.load(f)
-        obs_keys = [k for k in d.files if k.startswith("obs_")]
-        T = len(d["rewards"])
-        
-        wrapper.reset()
-        obs = {k.replace("obs_", ""): d[k][0] for k in obs_keys}
-        grid, scalars = wrapper.preprocess(obs)
-        
-        for t in range(T - 1):
-            action = d["actions"][t]
-            reward = d["rewards"][t]
-            
-            terminated = d["terminated"][t]
-            truncated = d["truncated"][t]
-            # Bootstrap mask must be 1 ONLY at true terminations (crashes), NOT timeouts.
-            # A truncated episode (hit max_steps) is not a terminal state -- its value should
-            # still bootstrap r + gamma*V(s'). Using (terminated or truncated) zeroed the
-            # bootstrap for the final transition of all 130/247 truncated episodes, which
-            # systematically underestimates the value of good, long (survived) episodes.
-            done = float(terminated)
-            
-            next_obs = {k.replace("obs_", ""): d[k][t+1] for k in obs_keys}
-            next_grid, next_scalars = wrapper.preprocess(next_obs)
-            
-            buffer.add(grid, scalars, action, reward, next_grid, next_scalars, done)
-            
-            grid, scalars = next_grid, next_scalars
-            total_transitions += 1
+        with np.load(f) as d:
+            obs_keys = [k for k in d.files if k.startswith("obs_")]
+            T = len(d["rewards"])
+            if T == 0:
+                continue
+
+            actions = d["actions"]
+            if (
+                actions.ndim != 2
+                or actions.shape[1] != expected_action_dim
+                or not np.issubdtype(actions.dtype, np.floating)
+            ):
+                raise ValueError(
+                    f"Incompatible actions in {f}: shape={actions.shape}, dtype={actions.dtype}; "
+                    f"expected continuous float array of shape (T, {expected_action_dim})."
+                )
+
+            wrapper.reset()
+            obs = {k[4:]: d[k][0] for k in obs_keys}
+            grid, scalars = wrapper.preprocess(obs)
+
+            for t in range(T - 1):
+                action = actions[t]
+                reward = d["rewards"][t]
+
+                # Bootstrap mask must be 1 ONLY at true terminations (crashes), NOT timeouts.
+                # A truncated episode (hit max_steps) is not a terminal state -- its value should
+                # still bootstrap r + gamma*V(s').
+                done = float(bool(d["terminated"][t]))
+
+                next_obs = {k[4:]: d[k][t + 1] for k in obs_keys}
+                next_grid, next_scalars = wrapper.preprocess(next_obs)
+
+                buffer.add(grid, scalars, action, reward, next_grid, next_scalars, done)
+
+                grid, scalars = next_grid, next_scalars
+                total_transitions += 1
+
+            # Retain the terminal crash transition at t = T - 1: done=1.0 zeroes (1 - done) * gamma * V(s_T),
+            # so unrecorded post-crash s_T is not needed and clamping next_obs to (grid, scalars) is exact.
+            # Non-terminal (truncated) final frames have no recorded s_T and are omitted so timeouts keep bootstrapping.
+            if bool(d["terminated"][T - 1]):
+                buffer.add(
+                    grid,
+                    scalars,
+                    actions[T - 1],
+                    d["rewards"][T - 1],
+                    grid,
+                    scalars,
+                    1.0,
+                )
+                total_transitions += 1
 
     print(f"\n[INFO] Successfully loaded {total_transitions} transitions into Replay Buffer.\n", flush=True)
 
@@ -102,7 +130,7 @@ def main():
     print(f"[INFO] Using device: {device}")
 
     agent = IQLAgent(device=device)
-    buffer = SACReplayBuffer(capacity=500_000, device=device)
+    buffer = SACReplayBuffer(capacity=getattr(cfg, "REPLAY_BUFFER_SIZE", 500_000), device=device)
     
     norm_stats = load_norm_stats()
     wrapper = CarlaObsWrapper(norm_stats=norm_stats, device=device, action_mode="continuous")
