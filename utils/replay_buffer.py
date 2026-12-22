@@ -1,3 +1,4 @@
+import warnings
 import numpy as np
 import torch
 from pathlib import Path
@@ -156,6 +157,13 @@ class SACReplayBuffer:
                     self.exp_scalar_obs_next = np.zeros_like(self.exp_scalar_obs)
             else:
                 # Legacy fallback when an older dataset lacks saved next_obs_* arrays
+                msg = (
+                    f"[BUFFER WARN] LEGACY FALLBACK ENTERED: '{npz_path}' is missing saved "
+                    f"next_obs_* arrays; pairing row i with row i+1 (episode boundaries will "
+                    f"splice across episodes!). Rebuild via scripts/rebuild_buffer.bat."
+                )
+                print(msg)
+                warnings.warn(msg, UserWarning, stacklevel=2)
                 next_idxs = np.minimum(np.arange(self.expert_size) + 1, self.expert_size - 1)
                 self.exp_next_grid_obs = self.exp_grid_obs[next_idxs].copy()
                 self.exp_scalar_obs_next = self.exp_scalar_obs[next_idxs].copy()
