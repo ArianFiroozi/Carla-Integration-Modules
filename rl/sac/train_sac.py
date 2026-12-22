@@ -272,23 +272,42 @@ def evaluate(agent, env, wrapper, episodes, max_steps):
 
 
 def cleanup_old_checkpoints(exp_dir, keep=3):
-    """Delete old checkpoints, keeping only the `keep` most recent."""
+    """Delete old checkpoints, preserving `best_model.pt` and the `keep` most recent COMPLETE (.pt + .pkl) pairs."""
     models_dir = Path(exp_dir) / "models"
-    
-    # Get all checkpoint files sorted by step number
-    ckpts = sorted(models_dir.glob("checkpoint_step_*.pt"), 
-                   key=lambda p: int(p.stem.split("_")[-1]))
-    states = sorted(models_dir.glob("checkpoint_state_*.pkl"),
-                    key=lambda p: int(p.stem.split("_")[-1]))
-    
-    # Keep best model
+    if not models_dir.exists():
+        return
+
+    ckpt_by_step = {}
+    for p in models_dir.glob("checkpoint_step_*.pt"):
+        suffix = p.stem.split("_")[-1]
+        if suffix.isdigit():
+            ckpt_by_step[int(suffix)] = p
+
+    state_by_step = {}
+    for p in models_dir.glob("checkpoint_state_*.pkl"):
+        suffix = p.stem.split("_")[-1]
+        if suffix.isdigit():
+            state_by_step[int(suffix)] = p
+
+    # Always keep best model
     to_keep = {models_dir / "best_model.pt"}
-    
-    # Keep last N of each type
-    for f in ckpts[-keep:] + states[-keep:]:
-        to_keep.add(f)
-    
-    # Delete everything else
+
+    # Preserve the `keep` newest COMPLETE paired steps so an unpaired file from a failed
+    # save can never displace the last resumable checkpoint pair.
+    complete_steps = sorted(set(ckpt_by_step) & set(state_by_step))
+    if complete_steps:
+        kept_steps = complete_steps[-keep:] if keep > 0 else []
+        for s in kept_steps:
+            to_keep.add(ckpt_by_step[s])
+            to_keep.add(state_by_step[s])
+    elif keep > 0:
+        # Fallback when only weight-only or state-only files exist
+        for s in sorted(ckpt_by_step)[-keep:]:
+            to_keep.add(ckpt_by_step[s])
+        for s in sorted(state_by_step)[-keep:]:
+            to_keep.add(state_by_step[s])
+
+    # Delete everything else (including stale unpaired files and leftover .tmp files)
     for pattern in ["checkpoint_step_*", "checkpoint_state_*"]:
         for f in models_dir.glob(pattern):
             if f not in to_keep:
@@ -773,6 +792,16 @@ def main(argv=None, env_factory=None):
                     best_path = exp_dir / "models" / "best_model.pt"
                     agent.save(best_path)
                     print("Saved best model:", best_path)
+
+                # evaluate() shares `env` and `wrapper` and leaves them at the end of the last
+                # eval episode; reset training episode state so the next step never splices a
+                # pre-eval observation with a post-eval env.step().
+                if total_steps < cfg.MAX_TRAIN_STEPS:
+                    obs, _ = env.reset()
+                    wrapper.reset()
+                    episode_reward = 0.0
+                    episode_len = 0
+                    episode_start = time.time()
 
             # Checkpoint
             if total_steps % cfg.CHECKPOINT_INTERVAL == 0:

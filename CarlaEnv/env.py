@@ -219,6 +219,14 @@ class CarlaEnv(gymnasium.Env):
         # Tick so CARLA actually removes them
         self.world.tick()
 
+        # Seed Traffic Manager deterministically for this episode before registering NPCs
+        try:
+            tm = self.client.get_trafficmanager(self.tm_port)
+            tm.set_synchronous_mode(True)
+            tm.set_random_device_seed(int(self._env_seed) & 0x7FFFFFFF)
+        except Exception as e:
+            print(f"[WARN] Could not seed Traffic Manager: {e}")
+
         self.vehicles = spawn_vehicles(
             self.client,
             self.vehicles_count,
@@ -449,6 +457,54 @@ class CarlaEnv(gymnasium.Env):
         pass
 
     def close(self):
+        # Stop and destroy all actors spawned by this environment BEFORE reverting
+        # synchronous mode so apply_batch_sync removes them cleanly in a single tick.
+        sensors = []
+        if self.vehicle_controller is not None:
+            for attr in ("sensor_c", "sensor_l"):
+                sensor = getattr(self.vehicle_controller, attr, None)
+                if sensor is not None:
+                    sensors.append(sensor)
+                    try:
+                        if sensor.is_listening:
+                            sensor.stop()
+                    except Exception:
+                        pass
+
+        owned_actors = (
+            sensors
+            + list(self.walkers or [])
+            + list(self.vehicles or [])
+            + ([self.ego_vehicle] if self.ego_vehicle is not None else [])
+        )
+        seen_ids = set()
+        victim_ids = []
+        for actor in owned_actors:
+            try:
+                aid = int(actor.id)
+                if aid not in seen_ids:
+                    seen_ids.add(aid)
+                    victim_ids.append(aid)
+            except Exception:
+                pass
+
+        if victim_ids:
+            try:
+                cur_sync = bool(self.world.get_settings().synchronous_mode)
+                self.client.apply_batch_sync(
+                    [carla.command.DestroyActor(aid) for aid in victim_ids],
+                    cur_sync,
+                )
+                if not cur_sync:
+                    self.world.wait_for_tick(5.0)
+            except Exception as e:
+                print(f"[WARN] CarlaEnv.close() actor cleanup failed: {e}")
+
+        self.vehicles = []
+        self.walkers = []
+        self.ego_vehicle = None
+        self.vehicle_controller = None
+
         # Revert the server to ASYNCHRONOUS mode on exit. A sync-mode server with no client is
         # a prime cause of the next run deadlocking, so always undo it on a clean shutdown.
         try:
