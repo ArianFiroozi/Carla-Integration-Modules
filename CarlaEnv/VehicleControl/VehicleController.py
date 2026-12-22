@@ -162,10 +162,11 @@ class VehicleController():
         self.last_collision = None   # forensics dict describing the most recent impact
 
         def collision_callback(event):
-            self.collision_happened = True
             # COLLISION FORENSICS (headless debugging): classify who caused the impact so the
             # episode JSONs distinguish at-fault crashes (policy's problem) from NPC-caused
             # ones (environment's problem). Runs on the sensor thread — never raise from here.
+            # Populate `self.last_collision` BEFORE flipping `self.collision_happened = True`
+            # so the main thread never observes a collision with `last_collision=None`.
             try:
                 other = event.other_actor
                 other_type = other.type_id if other is not None else "unknown"
@@ -202,6 +203,8 @@ class VehicleController():
                 }
             except Exception:
                 self.last_collision = {"verdict": "unknown", "other_type": "unknown"}
+            finally:
+                self.collision_happened = True
 
         def lane_callback(event):
             self.lane_invaded = True
@@ -330,6 +333,13 @@ class VehicleController():
         except Exception:
             pass
         return ctx
+    def _refresh_nearby_vehicles(self):
+        """Populate cached non-ego live vehicle handles from the world."""
+        self._nearby_vehicles = [
+            a for a in self.world.get_actors().filter("vehicle.*")
+            if a.id != self.vehicle.id and getattr(a, "is_alive", True)
+        ]
+
     def _lead_vehicle_gap(self, max_dist=30.0):
         """
         Center-to-center longitudinal distance (m) to the nearest other vehicle inside the
@@ -338,14 +348,39 @@ class VehicleController():
         """
         try:
             if self._nearby_vehicles is None:
-                self._nearby_vehicles = [a for a in self.world.get_actors().filter("vehicle.*")
-                                         if a.id != self.vehicle.id]
+                self._refresh_nearby_vehicles()
             if not self._nearby_vehicles:
                 return 999.0
+
             tr = self.vehicle.get_transform()
             loc = tr.location
             fwd = tr.get_forward_vector()
-            other_locs = [(v.get_location().x, v.get_location().y) for v in self._nearby_vehicles]
+
+            other_locs = []
+            stale_cache = False
+            for v in self._nearby_vehicles:
+                if not getattr(v, "is_alive", True):
+                    stale_cache = True
+                    continue
+                try:
+                    v_loc = v.get_location()
+                    other_locs.append((v_loc.x, v_loc.y))
+                except Exception:
+                    stale_cache = True
+
+            if stale_cache:
+                self._refresh_nearby_vehicles()
+                other_locs = []
+                for v in self._nearby_vehicles:
+                    try:
+                        v_loc = v.get_location()
+                        other_locs.append((v_loc.x, v_loc.y))
+                    except Exception:
+                        continue
+
+            if not other_locs:
+                return 999.0
+
             return compute_lead_vehicle_gap(
                 (loc.x, loc.y),
                 (fwd.x, fwd.y),
@@ -354,6 +389,7 @@ class VehicleController():
                 max_dist=max_dist,
             )
         except Exception:
+            self._nearby_vehicles = None
             return 999.0   # actor churn mid-query: no penalty rather than a crashed step
 
     # ==============================================================================

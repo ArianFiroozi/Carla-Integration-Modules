@@ -240,6 +240,35 @@ class TestVehicleControllerAndSpawnersOffline:
             "(sensor-thread race condition mislabels crashes as off_map_fall)"
         )
 
+        # Verify remaining collision verdict classifications and exception-fallback ordering
+        npc_rear = FakeActor(3, "vehicle.audi.a2", world, transform=FakeTransform(FakeLocation(-4.0, 0.0, 0.5)))
+        npc_side = FakeActor(4, "vehicle.audi.a2", world, transform=FakeTransform(FakeLocation(0.2, 1.8, 0.5)))
+        wall_obj = FakeActor(5, "static.wall", world, transform=FakeTransform(FakeLocation(3.0, 0.0, 0.5)))
+        for other_actor, expected_verdict in (
+            (npc_rear, "npc_rear_end"),
+            (npc_side, "side_contact"),
+            (wall_obj, "at_fault_static"),
+        ):
+            vc.collision_happened = False
+            vc.last_collision = None
+            vc.sensor_c.emit(FakeCollisionEvent(other_actor=other_actor))
+            assert vc.collision_happened is True
+            assert vc.last_collision is not None and vc.last_collision["verdict"] == expected_verdict
+
+        # If forensics RPC fails mid-callback, fallback dict is still populated before flag flips
+        vc.collision_happened = False
+        vc.last_collision = None
+
+        def _boom():
+            assert vc.collision_happened is False
+            raise RuntimeError("transient RPC error")
+
+        ego.on_get_transform = _boom
+        vc.sensor_c.emit(FakeCollisionEvent(other_actor=npc_front))
+        ego.on_get_transform = None
+        assert vc.collision_happened is True
+        assert vc.last_collision == {"verdict": "unknown", "other_type": "unknown"}
+
     def test_vehicle_controller_lead_gap_invalidates_destroyed_npc_actor(self):
         """
         Strict contract: if one cached NPC actor is destroyed mid-episode, `_lead_vehicle_gap()`
@@ -259,6 +288,12 @@ class TestVehicleControllerAndSpawnersOffline:
         assert gap_after == pytest.approx(8.0, abs=1e-4), (
             f"Destroying one cached NPC broke _lead_vehicle_gap() for all remaining live NPCs (got {gap_after})"
         )
+        assert all(a.is_alive for a in vc._nearby_vehicles)
+
+        # Destroying all remaining NPCs must cleanly report clear road (999.0)
+        npc_live.destroy()
+        assert vc._lead_vehicle_gap() == 999.0
+        assert vc._nearby_vehicles == []
 
     def test_pedestrian_spawner_filters_only_pedestrians_and_bounds_retries(self):
         """
