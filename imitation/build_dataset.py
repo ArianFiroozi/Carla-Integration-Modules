@@ -10,6 +10,7 @@ from .utils.viz import *
 from .utils.stats import *
 from utils.seed_utils import seed_everything
 from config import general_config
+from utils.obs_wrapper import compute_spatial_distances
 from utils.reward_compiler import compile_reward
 seed_everything(bc_config.GLOBAL_SEED)
 
@@ -161,74 +162,6 @@ def gather_demo_files(dirs):
     return sorted(all_files)
 
 
-
-
-def compute_spatial_distances(grid_2d):
-    """
-    Computes the distance to the nearest obstacle in 4 directions (front, back, left, right).
-
-    Args:
-        grid_2d (np.ndarray): A 2D array representing the bird's-eye view.
-
-    Returns:
-        np.ndarray: A float32 array of shape (4,) containing distances
-                    in the order [front, back, left, right].
-    """
-    
-    MAX_FRONT = 10.0
-    MAX_BACK = 10.0
-    MAX_SIDE = 5.0
-
-    dist_front = MAX_FRONT
-    dist_back  = MAX_BACK
-    dist_right  = MAX_SIDE
-    dist_left = MAX_SIDE
-
-    # Find the ego vehicle's position
-    ego_positions = np.argwhere(grid_2d == 9)
-    if len(ego_positions) == 0:
-        # Return default max distances if ego is not found
-        return np.array([dist_front, dist_back, dist_left, dist_right], dtype=np.float32)
-
-    ego_y, ego_x = ego_positions[0]
-    
-
-    # High row index is front, so we look from ego_y + 1 to the end.
-    column_in_front = grid_2d[ego_y + 1:, ego_x]
-    obstacles_ahead = np.argwhere((column_in_front == 1) |(column_in_front == 2))
-    if len(obstacles_ahead) > 0:
-        # The first obstacle found is the closest one
-        closest_obs_y = obstacles_ahead[0][0]
-        dist_front = float(closest_obs_y + 1) # +1 because index 0 is 1 cell away
-
-
-    # Low row index is back, so we look from the start up to ego_y.
-    # We reverse the array `[::-1]` so the closest obstacle is at the first index.
-    column_behind = grid_2d[:ego_y, ego_x][::-1]
-    obstacles_behind = np.argwhere((column_behind == 1)| (column_behind == 2))
-    if len(obstacles_behind) > 0:
-        closest_obs_y = obstacles_behind[0][0]
-        dist_back = float(closest_obs_y + 1)
-
-
-    # Low col index is left, so we look from the start up to ego_x.
-    # We reverse `[::-1]` to find the closest one first.
-    row_to_left = grid_2d[ego_y, :ego_x][::-1]
-    
-    obstacles_left = np.argwhere((row_to_left == 1) | (row_to_left == 2))
-    if len(obstacles_left) > 0:
-        closest_obs_x = obstacles_left[0][0]
-        dist_left = float(closest_obs_x + 1)
-
-    # Slice the grid for the row to the right of the ego
-    # High col index is right, so we look from ego_x + 1 to the end.
-    row_to_right = grid_2d[ego_y, ego_x + 1:]
-    obstacles_right = np.argwhere((row_to_right == 1) | (row_to_right == 2))
-    if len(obstacles_right) > 0:
-        closest_obs_x = obstacles_right[0][0]
-        dist_right = float(closest_obs_x + 1)
-        
-    return np.array([dist_front, dist_back, dist_left, dist_right], dtype=np.float32)
 
 
 def add_spatial_features(d):

@@ -47,8 +47,11 @@ def wrap_angle_pi(angle):
 
 
 def compute_spatial_distances(grid_2d):
-    MAX_FRONT = 10.0
-    MAX_BACK = 10.0
+    # On a 25x11 grid with ego at (12, 5), rows 13..24 span 12 cells ahead, rows 0..11 span
+    # 12 cells behind, and cols 0..4 / 6..10 span 5 cells laterally. Clear-road caps must
+    # match the full grid extent so a clear road never looks closer than a far obstacle.
+    MAX_FRONT = 12.0
+    MAX_BACK = 12.0
     MAX_SIDE = 5.0
 
     dist_front = MAX_FRONT
@@ -56,7 +59,7 @@ def compute_spatial_distances(grid_2d):
     dist_right = MAX_SIDE
     dist_left  = MAX_SIDE
 
-    ego_positions = np.argwhere(grid_2d == 3)
+    ego_positions = np.argwhere((grid_2d == 3) | (grid_2d == 9))
     if len(ego_positions) == 0:
         return np.array([dist_front, dist_back, dist_left, dist_right], dtype=np.float32)
 
