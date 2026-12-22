@@ -5,6 +5,7 @@ import random
 import argparse
 import datetime
 import pickle
+import shutil
 from pathlib import Path
 import numpy as np
 import torch
@@ -65,25 +66,50 @@ def save_config(exp_dir):
 
 def find_latest_checkpoint(exp_dir):
     models_dir = Path(exp_dir) / "models"
-    if not models_dir.exists(): return None
-    checkpoints = list(models_dir.glob("checkpoint_step_*.pt"))
-    if not checkpoints: return None
+    if not models_dir.exists():
+        return None
+    checkpoints = [p for p in models_dir.glob("checkpoint_step_*.pt") if p.stem.split("_")[-1].isdigit()]
+    if not checkpoints:
+        return None
     checkpoints.sort(key=lambda x: int(x.stem.split("_")[-1]))
     return checkpoints[-1]
 
 def find_checkpoint_state(exp_dir):
     models_dir = Path(exp_dir) / "models"
-    if not models_dir.exists(): return None
-    state_files = list(models_dir.glob("checkpoint_state_*.pkl"))
-    if not state_files: return None
+    if not models_dir.exists():
+        return None
+    state_files = [p for p in models_dir.glob("checkpoint_state_*.pkl") if p.stem.split("_")[-1].isdigit()]
+    if not state_files:
+        return None
     state_files.sort(key=lambda x: int(x.stem.split("_")[-1]))
     return state_files[-1]
 
 def save_full_checkpoint(exp_dir, step, agent, replay_buffer=None, optimizer_states=None, extra_info=None):
-    models_dir = exp_dir / "models"
-    model_path = models_dir / f"checkpoint_step_{step}.pt"
-    agent.save(model_path)
-    
+    """Crash-safe atomic full checkpoint mirroring train_sac.save_full_checkpoint."""
+    models_dir = Path(exp_dir) / "models"
+
+    try:
+        model_path = models_dir / f"checkpoint_step_{step}.pt"
+        agent.save(model_path)
+    except Exception as e:
+        print(f"[CHECKPOINT WARN] Could not save AWAC model weights at step {step}: {e}")
+        return None, None
+
+    if replay_buffer is not None:
+        try:
+            existing = sorted(models_dir.glob("checkpoint_state_*.pkl"), key=lambda p: p.stat().st_size)
+            if existing:
+                est_bytes = existing[-1].stat().st_size * 1.2 + 200 * 1024 * 1024
+                free_bytes = shutil.disk_usage(models_dir).free
+                if free_bytes < est_bytes:
+                    print(
+                        f"[CHECKPOINT WARN] Low disk: {free_bytes/1e9:.1f}GB free < "
+                        f"~{est_bytes/1e9:.1f}GB needed. Saving WITHOUT replay buffer this time."
+                    )
+                    replay_buffer = None
+        except Exception:
+            pass
+
     state = {
         'step': step,
         'optimizer_states': optimizer_states,
@@ -95,34 +121,95 @@ def save_full_checkpoint(exp_dir, step, agent, replay_buffer=None, optimizer_sta
             'torch_cuda': torch.cuda.get_rng_state() if torch.cuda.is_available() else None,
         }
     }
-    
+
     if replay_buffer is not None:
         state['replay_buffer'] = replay_buffer
         print("  Including replay buffer in this checkpoint")
-    
+
     state_path = models_dir / f"checkpoint_state_{step}.pkl"
-    with open(state_path, 'wb') as f:
-        pickle.dump(state, f)
-    
-    size_mb = state_path.stat().st_size / (1024*1024)
-    print(f"Saved AWAC checkpoint at step {step} ({size_mb:.0f}MB)")
-    return model_path, state_path
+    tmp_path = models_dir / f"checkpoint_state_{step}.pkl.tmp"
+    try:
+        with open(tmp_path, 'wb') as f:
+            pickle.dump(state, f)
+        tmp_path.replace(state_path)
+        size_mb = state_path.stat().st_size / (1024 * 1024)
+        print(f"Saved AWAC checkpoint at step {step} ({size_mb:.0f}MB)")
+        return model_path, state_path
+    except Exception as e:
+        print(f"[CHECKPOINT WARN] Failed to save AWAC state at step {step}: {e}")
+        try:
+            if tmp_path.exists():
+                tmp_path.unlink()
+        except Exception:
+            pass
+        return model_path, None
 
 def load_full_checkpoint(exp_dir, device):
-    latest_model = find_latest_checkpoint(exp_dir)
-    latest_state = find_checkpoint_state(exp_dir)
-    if latest_model is None or latest_state is None:
+    """
+    Load the newest COMPLETE checkpoint whose .pt and .pkl both exist and whose
+    pickle deserializes cleanly, falling back past corrupt or unpaired saves.
+    """
+    models_dir = Path(exp_dir) / "models"
+    if not models_dir.exists():
+        print("No complete AWAC checkpoint found.")
         return None
-    with open(latest_state, 'rb') as f:
-        checkpoint_state = pickle.load(f)
-    return {'model_path': latest_model, 'checkpoint_state': checkpoint_state}
+
+    state_files = sorted(
+        (p for p in models_dir.glob("checkpoint_state_*.pkl") if p.stem.split("_")[-1].isdigit()),
+        key=lambda p: int(p.stem.split("_")[-1]),
+    )
+
+    for state_path in reversed(state_files):
+        step = int(state_path.stem.split("_")[-1])
+        model_path = models_dir / f"checkpoint_step_{step}.pt"
+        if not model_path.exists():
+            print(f"[RESUME WARN] {state_path.name} has no matching weights file — trying older checkpoint.")
+            continue
+        try:
+            with open(state_path, 'rb') as f:
+                checkpoint_state = pickle.load(f)
+        except Exception as e:
+            print(f"[RESUME WARN] {state_path.name} is unreadable ({e}) — trying older checkpoint.")
+            continue
+
+        print(f"Loading AWAC model from: {model_path}")
+        print(f"Loading AWAC state from: {state_path}")
+        return {'model_path': model_path, 'checkpoint_state': checkpoint_state}
+
+    print("No complete AWAC checkpoint found.")
+    return None
 
 def cleanup_old_checkpoints(exp_dir, keep=3):
+    """Preserve best_model.pt and the `keep` newest COMPLETE (.pt + .pkl) checkpoint pairs."""
     models_dir = Path(exp_dir) / "models"
-    ckpts = sorted(models_dir.glob("checkpoint_step_*.pt"), key=lambda p: int(p.stem.split("_")[-1]))
-    states = sorted(models_dir.glob("checkpoint_state_*.pkl"), key=lambda p: int(p.stem.split("_")[-1]))
+    if not models_dir.exists():
+        return
+
+    ckpt_by_step = {}
+    for p in models_dir.glob("checkpoint_step_*.pt"):
+        suffix = p.stem.split("_")[-1]
+        if suffix.isdigit():
+            ckpt_by_step[int(suffix)] = p
+
+    state_by_step = {}
+    for p in models_dir.glob("checkpoint_state_*.pkl"):
+        suffix = p.stem.split("_")[-1]
+        if suffix.isdigit():
+            state_by_step[int(suffix)] = p
+
     to_keep = {models_dir / "best_model.pt"}
-    for f in ckpts[-keep:] + states[-keep:]: to_keep.add(f)
+    complete_steps = sorted(set(ckpt_by_step) & set(state_by_step))
+    if complete_steps:
+        kept_steps = complete_steps[-keep:] if keep > 0 else []
+        for s in kept_steps:
+            to_keep.add(ckpt_by_step[s])
+            to_keep.add(state_by_step[s])
+    elif keep > 0:
+        for s in sorted(ckpt_by_step)[-keep:]:
+            to_keep.add(ckpt_by_step[s])
+        for s in sorted(state_by_step)[-keep:]:
+            to_keep.add(state_by_step[s])
+
     for pattern in ["checkpoint_step_*", "checkpoint_state_*"]:
         for f in models_dir.glob(pattern):
             if f not in to_keep:
@@ -217,10 +304,23 @@ def main(argv=None, env_factory=None):
     parser.add_argument("--resume-dir", type=str, default=None)
     args = parser.parse_args(argv)
 
+    # Passing --resume-dir explicitly requests resuming that directory without needing --resume.
+    if args.resume_dir:
+        args.resume = True
+
     seed_everything(args.seed)
 
     if args.resume and args.resume_dir:
         exp_dir = make_experiment_dir(resume_dir=args.resume_dir)
+    elif args.resume:
+        save_dir = Path(cfg.SAVE_DIR)
+        exp_dirs = sorted([d for d in save_dir.iterdir() if d.is_dir()], reverse=True) if save_dir.exists() else []
+        if exp_dirs:
+            exp_dir = make_experiment_dir(resume_dir=str(exp_dirs[0]))
+        else:
+            print("No AWAC experiment directories found to resume from. Starting new experiment.")
+            exp_dir = make_experiment_dir()
+            save_config(exp_dir)
     else:
         exp_dir = make_experiment_dir()
         save_config(exp_dir)
@@ -243,7 +343,7 @@ def main(argv=None, env_factory=None):
     )
 
     wrapper = CarlaObsWrapper(norm_stats=norm_stats, device=args.device, action_mode="continuous")
-    agent = AWACAgent(device=args.device)
+    agent = AWACAgent(device=args.device, cfg=cfg)
     log_network_info(tb_writer, agent)
     
     total_steps = 0
@@ -261,6 +361,8 @@ def main(argv=None, env_factory=None):
         if replay_buffer is None:
             replay_buffer = SACReplayBuffer(capacity=cfg.REPLAY_BUFFER_SIZE, device=args.device)
             if cfg.PRELOAD_EXPERT_DATA: replay_buffer.load_offline_dataset(cfg.COMPILED_DATASET_PATH)
+        else:
+            replay_buffer.device = args.device
             
         opt_states = state.get('optimizer_states', {})
         if 'actor_opt' in opt_states: agent.actor_opt.load_state_dict(opt_states['actor_opt'])
@@ -269,6 +371,18 @@ def main(argv=None, env_factory=None):
         extra_info = state.get('extra_info', {})
         episode = extra_info.get('episode', 0)
         best_eval_return = extra_info.get('best_eval_return', -1e9)
+
+        rng_state = state.get('rng_state', {})
+        if rng_state:
+            if rng_state.get('python') is not None:
+                random.setstate(rng_state['python'])
+            if rng_state.get('numpy') is not None:
+                np.random.set_state(rng_state['numpy'])
+            if rng_state.get('torch') is not None:
+                torch.set_rng_state(rng_state['torch'])
+            if rng_state.get('torch_cuda') is not None and torch.cuda.is_available():
+                torch.cuda.set_rng_state(rng_state['torch_cuda'])
+
         print(f"Resumed training from step {total_steps}")
     else:
         print("Starting fresh AWAC run.")
@@ -329,9 +443,9 @@ def main(argv=None, env_factory=None):
                     opt_states = {'actor_opt': agent.actor_opt.state_dict(), 'critic_opt': agent.critic_opt.state_dict()}
                     extra_info = {'episode': episode, 'best_eval_return': best_eval_return}
                     save_buffer = (total_steps % (cfg.CHECKPOINT_INTERVAL * getattr(cfg, "SAVE_BUFFER_EVERY", 4)) == 0)
-                    
+
+                    cleanup_old_checkpoints(exp_dir, keep=max(1, getattr(cfg, "KEEP_CHECKPOINTS", 3) - 1))
                     save_full_checkpoint(exp_dir, total_steps, agent, replay_buffer if save_buffer else None, opt_states, extra_info)
-                    cleanup_old_checkpoints(exp_dir, keep=getattr(cfg, "KEEP_CHECKPOINTS", 3))
 
         # =========================================================
         # PHASE 2: ONLINE FINE-TUNING
@@ -340,10 +454,12 @@ def main(argv=None, env_factory=None):
             print("Starting Phase 2: Online Fine-Tuning...")
             obs, _ = env.reset()
             wrapper.reset()
+            grid, scalars = wrapper.preprocess(obs)
             episode_reward, episode_len, episode_start = 0.0, 0, time.time()
 
             while total_steps < cfg.MAX_TRAIN_STEPS:
-                grid, scalars = wrapper.preprocess(obs)
+                # Reuse preprocessed (grid, scalars) from reset or prior next_obs so
+                # ObsHistory is pushed exactly once per simulator frame (WINDOW_SIZE > 1 safety).
                 grid_t, scalars_t = wrapper.to_tensor(grid, scalars)
 
                 # Epsilon-greedy exploration or deterministic based on warmup
@@ -351,14 +467,17 @@ def main(argv=None, env_factory=None):
                     raw_action = np.random.uniform(low=cfg.ACTION_LOW, high=cfg.ACTION_HIGH, size=(cfg.ACTION_DIM,))
                 else:
                     raw_action = agent.select_action(grid_t, scalars_t, evaluate=False)[0]
+                raw_action = np.asarray(raw_action, dtype=np.float32)
 
-                next_obs, raw_reward, terminated, truncated, info = env.step(raw_action)
-                done = terminated or truncated
-                reward, _ = compile_reward(info, general_config, is_tensor=False)
+                next_obs, reward, terminated, truncated, info = env.step(raw_action)
+                # Bootstrap mask is 1 only on true terminations (crashes), NOT max-steps timeouts.
+                done = terminated
+                episode_done = terminated or truncated
                 next_grid, next_scalars = wrapper.preprocess(next_obs)
 
                 replay_buffer.add(grid, scalars, raw_action, reward, next_grid, next_scalars, done)
                 obs = next_obs
+                grid, scalars = next_grid, next_scalars
                 episode_reward += float(reward)
                 episode_len += 1
                 total_steps += 1
@@ -390,13 +509,14 @@ def main(argv=None, env_factory=None):
                         log_policy_stats(tb_writer, agent, g, s, total_steps)
                         log_critic_stats(tb_writer, agent, g, s, a, total_steps)
 
-                if done or episode_len >= args.max_steps:
+                if episode_done or episode_len >= args.max_steps:
                     print(f"[Episode {episode+1}] return={episode_reward:.2f} len={episode_len} time={time.time()-episode_start:.1f}s")
                     tb_writer.add_scalar("train/episode_return", episode_reward, episode + 1)
                     tb_writer.add_scalar("train/episode_length", episode_len, episode + 1)
                     
                     obs, _ = env.reset()
                     wrapper.reset()
+                    grid, scalars = wrapper.preprocess(obs)
                     episode += 1
                     episode_reward, episode_len, episode_start = 0.0, 0, time.time()
 
@@ -409,13 +529,21 @@ def main(argv=None, env_factory=None):
                         best_eval_return = eval_result["avg_return"]
                         agent.save(exp_dir / "models" / "best_model.pt")
 
+                    # evaluate() shares env and wrapper; reset training episode state so the
+                    # next step never splices pre-eval observations with a post-eval env.step().
+                    if total_steps < cfg.MAX_TRAIN_STEPS:
+                        obs, _ = env.reset()
+                        wrapper.reset()
+                        grid, scalars = wrapper.preprocess(obs)
+                        episode_reward, episode_len, episode_start = 0.0, 0, time.time()
+
                 if total_steps % getattr(cfg, "CHECKPOINT_INTERVAL", 25000) == 0:
                     opt_states = {'actor_opt': agent.actor_opt.state_dict(), 'critic_opt': agent.critic_opt.state_dict()}
                     extra_info = {'episode': episode, 'best_eval_return': best_eval_return}
                     save_buffer = (total_steps % (cfg.CHECKPOINT_INTERVAL * getattr(cfg, "SAVE_BUFFER_EVERY", 4)) == 0)
                     
+                    cleanup_old_checkpoints(exp_dir, keep=max(1, getattr(cfg, "KEEP_CHECKPOINTS", 3) - 1))
                     save_full_checkpoint(exp_dir, total_steps, agent, replay_buffer if save_buffer else None, opt_states, extra_info)
-                    cleanup_old_checkpoints(exp_dir, keep=getattr(cfg, "KEEP_CHECKPOINTS", 3))
 
     except KeyboardInterrupt:
         print("\nInterrupted by user. Saving final checkpoint...")

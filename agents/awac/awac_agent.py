@@ -47,6 +47,7 @@ class AWACActor(nn.Module):
             kernel_sizes=getattr(c, "KERNEL_SIZES", _default_cfg.KERNEL_SIZES),
             n_mlp_layers=getattr(c, "SCALAR_N_MLP_LAYERS", _default_cfg.SCALAR_N_MLP_LAYERS),
             mlp_hidden_size=getattr(c, "SCALAR_MLP_HIDDEN_SIZE", _default_cfg.SCALAR_MLP_HIDDEN_SIZE),
+            dropout=0.0,
         )
         self.head = BCGaussianContinuousHead(
             latent_dim=latent_dim,
@@ -109,6 +110,7 @@ class AWACCritic(nn.Module):
             kernel_sizes=getattr(c, "KERNEL_SIZES", _default_cfg.KERNEL_SIZES),
             n_mlp_layers=getattr(c, "SCALAR_N_MLP_LAYERS", _default_cfg.SCALAR_N_MLP_LAYERS),
             mlp_hidden_size=getattr(c, "SCALAR_MLP_HIDDEN_SIZE", _default_cfg.SCALAR_MLP_HIDDEN_SIZE),
+            dropout=0.0,
         )   
         self.head = TwinQCriticHead(latent_dim=latent_dim, action_dim=action_dim)
 
@@ -146,6 +148,7 @@ class AWACAgent:
         ).to(self.device)
 
         self.critic_target = copy.deepcopy(self.critic).to(self.device)
+        self.critic_target.eval()
         for p in self.critic_target.parameters():
             p.requires_grad = False
 
@@ -213,6 +216,11 @@ class AWACAgent:
             
             torch.nn.utils.clip_grad_norm_(self.critic.parameters(), max_norm=1.0)
             self.critic_opt.step()
+
+            # Soft-update critic_target whenever the online critic updates (including during
+            # critic warmup so multi-step Bellman backups propagate before actor updates start).
+            if self.train_step % c.TARGET_UPDATE_INTERVAL == 0:
+                self.soft_update(self.critic, self.critic_target, c.TAU)
         else:
             grad_norms["critic_grad_norm"] = 0.0
 
@@ -261,7 +269,7 @@ class AWACAgent:
             nll = squashed_gaussian_nll(mean, log_std, actions_exp, self.actor.action_scale, self.actor.action_bias)
             
             # Final AWAC Actor Loss
-            actor_loss = (weights.squeeze() * nll).mean()
+            actor_loss = (weights.squeeze(-1) * nll).mean()
 
             self.actor_opt.zero_grad()
             actor_loss.backward()
@@ -278,12 +286,6 @@ class AWACAgent:
             self.last_actor_grad_norm = actor_grad_norm
         else:
             grad_norms["actor_grad_norm"] = self.last_actor_grad_norm
-
-        # =========================================================
-        # 3. TARGET NETWORK UPDATE
-        # =========================================================
-        if update_critic and self.train_step % c.TARGET_UPDATE_INTERVAL == 0:
-            self.soft_update(self.critic, self.critic_target, c.TAU)
 
         return {
             "critic_loss": critic_loss.item() if isinstance(critic_loss, torch.Tensor) else critic_loss,
