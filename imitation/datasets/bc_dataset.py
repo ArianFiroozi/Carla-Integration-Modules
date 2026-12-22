@@ -80,6 +80,8 @@ class BaseDataset(Dataset):
             for i, key in enumerate(scalar_keys_in_order):
                 self.scalars[:, i] = self._normalize(self.scalars[:, i], key)
 
+        self.scalar_keys_in_order = scalar_keys_in_order
+
         if not self.one_hot_presence:
             maxv = float(np.max(self.presence))
             if maxv > 0:
@@ -246,6 +248,7 @@ class BCDatasetContinuous(BaseDataset):
         # =========================================================
         # Continuous Undersampling (Feature Flag)
         # =========================================================
+        self.keep_mask = None
         if self.cfg.USE_CONTINUOUS_UNDERSAMPLING:
             steer_angles = np.abs(self.targets[:, 2])
             is_straight = steer_angles < self.cfg.UNDERSAMPLING_THRESHOLD
@@ -253,6 +256,7 @@ class BCDatasetContinuous(BaseDataset):
             keep_straight = is_straight & (random_probs > self.cfg.UNDERSAMPLING_PROBABILITY)
             keep_turned = ~is_straight
             keep_mask = keep_straight | keep_turned
+            self.keep_mask = keep_mask
             self.presence = self.presence[keep_mask]
             self.speed_x = self.speed_x[keep_mask]
             self.speed_y = self.speed_y[keep_mask]

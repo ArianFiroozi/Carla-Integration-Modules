@@ -265,6 +265,11 @@ class SACAgent:
             
             torch.nn.utils.clip_grad_norm_(self.critic.parameters(), max_norm=1.0)
             self.critic_opt.step()
+
+            # Soft-update critic_target whenever the online critic updates (including during
+            # critic warmup so multi-step Bellman backups propagate before actor updates start).
+            if self.train_step % c.TARGET_UPDATE_INTERVAL == 0:
+                self.soft_update(self.critic, self.critic_target, c.TAU)
         else:
             grad_norms["critic_grad_norm"] = 0.0
 
@@ -362,10 +367,6 @@ class SACAgent:
             grad_norms["alpha_grad_norm"] = alpha_grad_norm
         else:
             grad_norms["alpha_grad_norm"] = self.last_alpha_grad_norm
-
-        # ---------------------- Target update ----------------------
-        if update_critic and self.train_step % c.TARGET_UPDATE_INTERVAL == 0:
-            self.soft_update(self.critic, self.critic_target, c.TAU)
 
         return {
             "critic_loss": critic_loss.item() if isinstance(critic_loss, torch.Tensor) else critic_loss,

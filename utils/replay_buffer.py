@@ -47,49 +47,118 @@ class SACReplayBuffer:
         self.next_scalar_obs = np.zeros((self.capacity, scalar_dim), dtype=np.float32)
         self.dones = np.zeros((self.capacity, 1), dtype=np.float32)
 
+    def _format_grid_batch(self, presence_arr, speed_x_arr, speed_y_arr, expert_dataset):
+        """Format (N, W, H, Wd) raw grid arrays into (N, W*C, H, Wd) float32 matching BCDataset."""
+        N, W, H, Wd = presence_arr.shape
+        channels = 5 if expert_dataset.one_hot_presence else 3
+        out = np.empty((N, W * channels, H, Wd), dtype=np.float32)
+
+        chunk_size = 4096
+        for start in range(0, N, chunk_size):
+            end = min(start + chunk_size, N)
+            pres = presence_arr[start:end]
+            vx = expert_dataset._normalize(speed_x_arr[start:end], "obs_speed_x").astype(np.float32, copy=False)
+            vy = expert_dataset._normalize(speed_y_arr[start:end], "obs_speed_y").astype(np.float32, copy=False)
+
+            if expert_dataset.one_hot_presence:
+                mask_v = (pres == 1).astype(np.float32)
+                mask_w = (pres == 2).astype(np.float32)
+                mask_e = ((pres == 3) | (pres == 9)).astype(np.float32)
+                stacked = np.stack([mask_v, mask_w, mask_e, vx, vy], axis=2)  # (B, W, 5, H, Wd)
+            else:
+                pres_f = pres.astype(np.float32)
+                stacked = np.stack([pres_f, vx, vy], axis=2)  # (B, W, 3, H, Wd)
+
+            out[start:end] = stacked.reshape(end - start, W * channels, H, Wd)
+
+        return out
+
     def load_offline_dataset(self, npz_path, dataset_cfg=None):
         """Loads and locks compiled expert data using the BCDataset loader."""
         print(f"[BUFFER] Loading permanent expert data from: {npz_path}")
-        
+
         # Instantiate the dataset to handle all one-hot encoding, normalization, and bounds
         expert_dataset = BCDatasetContinuous(str(npz_path), one_hot_presence=True, cfg=dataset_cfg)
-        
+        keep_mask = getattr(expert_dataset, "keep_mask", None)
+
         self.expert_size = len(expert_dataset)
-        
-        # Load the raw data to extract rewards and next states
-        data = np.load(npz_path, allow_pickle=True)
-        dones = data["dones"].astype(np.float32).reshape(-1, 1) if "dones" in data else data["terminated"].astype(np.float32).reshape(-1, 1)
-        rewards = data["rewards"].astype(np.float32).reshape(-1, 1)
+        if self.expert_size == 0:
+            self.has_expert = False
+            self.total_size = self.online_size
+            print("[BUFFER] Expert dataset has 0 transitions after filtering.")
+            return
 
-        print("[BUFFER] Extracting and formatting expert tensors...")
-        
-        # Pre-allocate numpy arrays to hold the formatted data
-        # We grab the first sample to get the exact formatted dimensions
-        grid0, scalar0, action0 = expert_dataset[0]
-        
-        self.exp_grid_obs = np.zeros((self.expert_size, *grid0.shape), dtype=np.float32)
-        self.exp_scalar_obs = np.zeros((self.expert_size, scalar0.shape[0]), dtype=np.float32)
-        self.exp_actions = np.zeros((self.expert_size, action0.shape[0]), dtype=np.float32)
-        self.exp_rewards = rewards
-        self.exp_dones = dones
-        
-        # We need next states for SAC. 
-        self.exp_next_grid_obs = np.zeros_like(self.exp_grid_obs)
-        self.exp_scalar_obs_next = np.zeros_like(self.exp_scalar_obs)
+        # Load the raw data to extract rewards, dones, and saved next-state transitions
+        with np.load(npz_path, allow_pickle=True) as data:
+            dones = (
+                data["dones"].astype(np.float32).reshape(-1, 1)
+                if "dones" in data
+                else data["terminated"].astype(np.float32).reshape(-1, 1)
+            )
+            rewards = data["rewards"].astype(np.float32).reshape(-1, 1)
 
-        # Populate the arrays
-        for i in range(self.expert_size):
-            g, s, a = expert_dataset[i]
-            self.exp_grid_obs[i] = g.numpy()
-            self.exp_scalar_obs[i] = s.numpy()
-            self.exp_actions[i] = a.numpy()
-            
-            # The next state is simply the observation at index i+1
-            # (The final step will just duplicate its current state as next state, which is fine since done=1)
-            next_idx = min(i + 1, self.expert_size - 1)
-            g_next, s_next, _ = expert_dataset[next_idx]
-            self.exp_next_grid_obs[i] = g_next.numpy()
-            self.exp_scalar_obs_next[i] = s_next.numpy()
+            if keep_mask is not None:
+                dones = dones[keep_mask]
+                rewards = rewards[keep_mask]
+
+            if len(rewards) != self.expert_size or len(dones) != self.expert_size:
+                raise ValueError(
+                    f"Expert dataset alignment mismatch: obs={self.expert_size}, "
+                    f"rewards={len(rewards)}, dones={len(dones)}"
+                )
+
+            scalar_keys = list(getattr(expert_dataset, "scalar_keys_in_order", []))
+            has_saved_next = (
+                "next_obs_presence" in data.files
+                and "next_obs_speed_x" in data.files
+                and "next_obs_speed_y" in data.files
+                and all(f"next_{k}" in data.files for k in scalar_keys)
+            )
+
+            print("[BUFFER] Extracting and formatting expert tensors...")
+
+            self.exp_grid_obs = self._format_grid_batch(
+                expert_dataset.presence,
+                expert_dataset.speed_x,
+                expert_dataset.speed_y,
+                expert_dataset,
+            )
+            self.exp_scalar_obs = expert_dataset.scalars.astype(np.float32, copy=True)
+            self.exp_actions = expert_dataset.targets.astype(np.float32, copy=True)
+            self.exp_rewards = rewards.astype(np.float32, copy=True)
+            self.exp_dones = dones.astype(np.float32, copy=True)
+
+            if has_saved_next:
+                next_pres = data["next_obs_presence"].astype(np.int64)
+                next_sx = data["next_obs_speed_x"].astype(np.float32)
+                next_sy = data["next_obs_speed_y"].astype(np.float32)
+                if keep_mask is not None:
+                    next_pres = next_pres[keep_mask]
+                    next_sx = next_sx[keep_mask]
+                    next_sy = next_sy[keep_mask]
+
+                self.exp_next_grid_obs = self._format_grid_batch(
+                    next_pres, next_sx, next_sy, expert_dataset
+                )
+
+                if scalar_keys:
+                    next_scalar_cols = []
+                    for key in scalar_keys:
+                        arr = data[f"next_{key}"].astype(np.float32)
+                        if keep_mask is not None:
+                            arr = arr[keep_mask]
+                        if arr.ndim == 1:
+                            arr = arr[:, None]
+                        arr = expert_dataset._normalize(arr, key).astype(np.float32, copy=False)
+                        next_scalar_cols.append(arr)
+                    self.exp_scalar_obs_next = np.concatenate(next_scalar_cols, axis=1).astype(np.float32, copy=False)
+                else:
+                    self.exp_scalar_obs_next = np.zeros_like(self.exp_scalar_obs)
+            else:
+                # Legacy fallback when an older dataset lacks saved next_obs_* arrays
+                next_idxs = np.minimum(np.arange(self.expert_size) + 1, self.expert_size - 1)
+                self.exp_next_grid_obs = self.exp_grid_obs[next_idxs].copy()
+                self.exp_scalar_obs_next = self.exp_scalar_obs[next_idxs].copy()
 
         self.has_expert = True
         self.total_size = self.online_size + self.expert_size
