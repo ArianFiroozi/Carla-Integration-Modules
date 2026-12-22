@@ -110,6 +110,21 @@ class TestCarlaEnvOfflineContracts:
                 )
         assert raised_3x, "Expected RuntimeError('... 3x in a row ...') on the 3rd consecutive tick failure"
 
+        # If a transient 2-tick outage breaks both step() and its recovery reset(), the next
+        # step after ticks resume must cleanly respawn ego and return a valid recovery obs.
+        env2, client2 = _make_offline_env(tmp_path / "recover", action_mode="continuous")
+        env2.reset(seed=30)
+        client2.get_world().tick_failures_remaining = 2
+        obs1, rew1, term1, trunc1, info1 = env2.step(np.array([0.3, 0.0, 0.0], dtype=np.float32))
+        assert rew1 == 0.0 and term1 is False and trunc1 is True and info1 == {"tick_failed_recovery": True}
+        assert obs1 is not None and env2.ego_vehicle is None
+
+        obs2, rew2, term2, trunc2, info2 = env2.step(np.array([0.3, 0.0, 0.0], dtype=np.float32))
+        assert rew2 == 0.0 and term2 is False and trunc2 is True and info2 == {"tick_failed_recovery": True}
+        assert env2.ego_vehicle is not None and env2.ego_vehicle.is_alive
+        assert env2.observation_space.contains(obs2)
+        env2.close()
+
     def test_carla_env_autopilot_and_dagger_keep_vehicle_controller_controls_in_sync(self, tmp_path):
         """
         Strict contract:
@@ -131,12 +146,24 @@ class TestCarlaEnvOfflineContracts:
             f"Autopilot env.step(None) reported stale steer_change={info_auto['steer_change']} (expected 0.35)"
         )
 
+        # Subsequent autopilot step measures delta from the previous autopilot control
+        env.ego_vehicle._control = FakeControl(throttle=0.2, brake=0.0, steer=0.15, reverse=False)
+        _, _, _, _, info_auto_2 = env.step(None)
+        assert info_auto_2["throttle_change"] == pytest.approx(0.3, abs=1e-5)
+        assert info_auto_2["steer_change"] == pytest.approx(0.2, abs=1e-5)
+
         # 2. DAgger takeover: continuous step with pedal overlap followed by clean discrete human step
         env.step(np.array([0.5, 0.4, 0.0], dtype=np.float32))
         _, _, _, _, info_human = env.step([0, 3], new_action_mode="discrete")
         assert info_human["is_pedal_overlap"] == 0, (
             "Discrete DAgger takeover inherited stale raw_throttle/raw_brake pedal overlap from prior continuous AI step"
         )
+
+        # Autopilot step after continuous pedal overlap also clears stale raw_throttle/raw_brake
+        env.step(np.array([0.5, 0.4, 0.0], dtype=np.float32))
+        env.ego_vehicle._control = FakeControl(throttle=0.4, brake=0.0, steer=0.0, reverse=False)
+        _, _, _, _, info_auto_clean = env.step(None)
+        assert info_auto_clean["is_pedal_overlap"] == 0
         env.close()
 
     def test_carla_env_reset_clears_settling_tick_sensor_flags_and_accepts_options(self, tmp_path):

@@ -96,6 +96,7 @@ class CarlaEnv(gymnasium.Env):
         self.max_steps = max_steps
         self.current_step = 0
         self._tick_fail_count = 0   # consecutive world.tick() failures (wedged-server guard)
+        self._last_obs = None
         self.map = self.world.get_map()
         
         # Steering smoothing state
@@ -233,7 +234,9 @@ class CarlaEnv(gymnasium.Env):
         self.vehicle_controller.collision_happened = False
         self.vehicle_controller.lane_invaded = False
         self.vehicle_controller.last_collision = None
-        return self._get_observation(), {}
+        obs = self._get_observation()
+        self._last_obs = obs
+        return obs, {}
 
     def _apply_sync(self, fixed_dt=0.05):
         # always grab the current world (after map load)
@@ -273,8 +276,17 @@ class CarlaEnv(gymnasium.Env):
         """
         return process_continuous_action(action)
         
-    def step(self, action=None , new_action_mode =None): 
-        prev_obs = self._get_observation()        
+    def step(self, action=None , new_action_mode =None):
+        ego_ready = (
+            self.ego_vehicle is not None
+            and getattr(self.ego_vehicle, "is_alive", True)
+            and self.vehicle_controller is not None
+        )
+        if ego_ready:
+            prev_obs = self._get_observation()
+            self._last_obs = prev_obs
+        else:
+            prev_obs = self._last_obs
         # 1. Define end-of-episode variables
         terminated = False
         truncated = False
@@ -284,13 +296,17 @@ class CarlaEnv(gymnasium.Env):
         # `new_action_mode` overrides the action format for THIS step only (used by DAgger:
         # continuous AI control normally, but discrete keyboard during a human takeover).
         action_mode = new_action_mode if new_action_mode is not None else self.action_mode
-            
-        if action is not None:
+
+        if ego_ready and action is not None:
             if action_mode == "discrete":
                 speed_action = int(action[0])
                 turn_action = int(action[1])
                 self.vehicle_controller.exec_command(self.vehicle_controller.speed_action_convertor(speed_action))
                 self.vehicle_controller.exec_command(self.vehicle_controller.turn_action_convertor(turn_action))
+                # Keep raw pedals aligned with discrete commands so a prior continuous
+                # step's pedal overlap cannot leak into a discrete DAgger takeover.
+                self.vehicle_controller.raw_throttle = float(self.vehicle_controller.control.throttle)
+                self.vehicle_controller.raw_brake = float(self.vehicle_controller.control.brake)
             elif action_mode == "continuous":
                 # Capture the RAW agent pedals so the reward can punish a throttle+brake hedge
                 # (overlap penalty) before the net mapping combines them.
@@ -304,7 +320,7 @@ class CarlaEnv(gymnasium.Env):
                 brake = float(action[1])
                 steer = float(action[2])
                 self.vehicle_controller.exec_continuous_command(throttle, brake, steer)
-        
+
         try:
             self.world.tick()
             self._tick_fail_count = 0
@@ -318,13 +334,39 @@ class CarlaEnv(gymnasium.Env):
                 raise RuntimeError(
                     "world.tick() failed 3x in a row — the CARLA server is likely wedged. "
                     "Restart CarlaUE4.exe, then resume with --resume-dir."
-                )
+                ) from e
             # One transient failure: recover cleanly via reset and mark the episode truncated
             # so callers reset wrapper/episode state instead of splicing two unrelated spawns.
+            # If recovery reset() itself fails on a wedged server, fall back to prev_obs so
+            # subsequent attempts still reach the 3x wedged-server guard instead of crashing early.
+            try:
+                reset_obs, _ = self.reset()
+                return reset_obs, 0.0, False, True, {"tick_failed_recovery": True}
+            except Exception as reset_err:
+                print(
+                    f"[WARN] recovery reset() failed after tick error "
+                    f"({self._tick_fail_count}/3): {reset_err}"
+                )
+                return prev_obs, 0.0, False, True, {"tick_failed_recovery": True}
+
+        if not ego_ready:
+            # A prior recovery reset() failed mid-cleanup, leaving no live ego; now that
+            # world.tick() succeeded again, respawn cleanly before resuming normal steps.
             reset_obs, _ = self.reset()
             return reset_obs, 0.0, False, True, {"tick_failed_recovery": True}
 
         step_peds(self.world, self.walkers,self._rng )
+
+        # When CARLA's Traffic Manager drives the ego (action=None), sync VehicleController's
+        # control snapshot from the live ego actor so reward deltas and overlap stay accurate.
+        if action is None:
+            ego_ctrl = self.ego_vehicle.get_control()
+            self.vehicle_controller.control.throttle = float(ego_ctrl.throttle)
+            self.vehicle_controller.control.brake = float(ego_ctrl.brake)
+            self.vehicle_controller.control.steer = float(ego_ctrl.steer)
+            self.vehicle_controller.control.reverse = bool(ego_ctrl.reverse)
+            self.vehicle_controller.raw_throttle = float(ego_ctrl.throttle)
+            self.vehicle_controller.raw_brake = float(ego_ctrl.brake)
 
         # 2. Check for failure (Terminated)
         if self.vehicle_controller.collision_happened:
@@ -356,6 +398,7 @@ class CarlaEnv(gymnasium.Env):
             info['executed_action'] = np.asarray(action, dtype=np.float32)
 
         obs = self._get_observation()
+        self._last_obs = obs
         self.current_step += 1
         
         # 4. Update Heartbeat
