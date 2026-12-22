@@ -610,7 +610,8 @@ def main(argv=None, env_factory=None):
             if cfg.PRELOAD_EXPERT_DATA:
                 replay_buffer.load_offline_dataset(cfg.COMPILED_DATASET_PATH)
         else:
-            print(f"Restored replay buffer with {len(replay_buffer)} transitions.")
+            replay_buffer.device = args.device
+            print(f"Restored replay buffer with {len(replay_buffer)} transitions (device={replay_buffer.device}).")
             
         # Restore optimizer states
         opt_states = state.get('optimizer_states', {})
@@ -675,6 +676,7 @@ def main(argv=None, env_factory=None):
 
     obs, _ = env.reset()
     wrapper.reset()
+    grid, scalars = wrapper.preprocess(obs)
 
     episode_reward = 0.0
     episode_len = 0
@@ -682,8 +684,9 @@ def main(argv=None, env_factory=None):
 
     try:
         while total_steps < cfg.MAX_TRAIN_STEPS:
-            # Preprocess obs
-            grid, scalars = wrapper.preprocess(obs)
+            # Reuse the preprocessed (grid, scalars) from the initial reset or prior step's
+            # next_obs so ObsHistory is pushed exactly once per simulator frame (critical when
+            # WINDOW_SIZE > 1).
             grid_t, scalars_t = wrapper.to_tensor(grid, scalars)
 
             # Action selection
@@ -720,6 +723,7 @@ def main(argv=None, env_factory=None):
             )
 
             obs = next_obs
+            grid, scalars = next_grid, next_scalars
             episode_reward += float(reward)
             episode_len += 1
             total_steps += 1
@@ -753,8 +757,6 @@ def main(argv=None, env_factory=None):
                 tb_writer.add_scalar("train/beta",        agg["beta"],        total_steps)
 
                 tb_writer.add_scalar("grad_norms/critic", agg["critic_grad_norm"], total_steps)
-
-                tb_writer.add_scalar("grad_norms/critic", agg["critic_grad_norm"], total_steps)
                 tb_writer.add_scalar("grad_norms/actor",  agg["actor_grad_norm"],  total_steps)
                 tb_writer.add_scalar("grad_norms/alpha",  agg["alpha_grad_norm"],  total_steps)
 
@@ -773,6 +775,7 @@ def main(argv=None, env_factory=None):
 
                 obs, _ = env.reset()
                 wrapper.reset()
+                grid, scalars = wrapper.preprocess(obs)
 
                 episode += 1
                 episode_reward = 0.0
@@ -799,6 +802,7 @@ def main(argv=None, env_factory=None):
                 if total_steps < cfg.MAX_TRAIN_STEPS:
                     obs, _ = env.reset()
                     wrapper.reset()
+                    grid, scalars = wrapper.preprocess(obs)
                     episode_reward = 0.0
                     episode_len = 0
                     episode_start = time.time()

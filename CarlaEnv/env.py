@@ -302,11 +302,6 @@ class CarlaEnv(gymnasium.Env):
         # `new_action_mode` overrides the action format for THIS step only (used by DAgger:
         # continuous AI control normally, but discrete keyboard during a human takeover).
         action_mode = new_action_mode if new_action_mode is not None else self.action_mode
-
-        if new_action_mode is not None:
-            action_mode = new_action_mode
-        else:
-            action_mode = self.action_mode
             
         if action is not None:
             if action_mode == "discrete":
@@ -342,10 +337,10 @@ class CarlaEnv(gymnasium.Env):
                     "world.tick() failed 3x in a row — the CARLA server is likely wedged. "
                     "Restart CarlaUE4.exe, then resume with --resume-dir."
                 )
-            # One transient failure: try a clean reset (now also clears zombie actors).
-            self.reset()
-            reward, info = self.vehicle_controller.get_reward(prev_obs)
-            return prev_obs, reward, False, False, info
+            # One transient failure: recover cleanly via reset and mark the episode truncated
+            # so callers reset wrapper/episode state instead of splicing two unrelated spawns.
+            reset_obs, _ = self.reset()
+            return reset_obs, 0.0, False, True, {"tick_failed_recovery": True}
 
         step_peds(self.world, self.walkers,self._rng )
 
@@ -375,7 +370,7 @@ class CarlaEnv(gymnasium.Env):
         # Record the ACTUAL executed action (post throttle-floor/exclusivity) so the
         # replay buffer can store what was executed instead of the raw agent output.
         # In continuous mode `action` was reassigned by _process_action above.
-        if action is not None and self.action_mode == "continuous":
+        if action is not None and action_mode == "continuous":
             info['executed_action'] = np.asarray(action, dtype=np.float32)
 
         obs = self._get_observation()
