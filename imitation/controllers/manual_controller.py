@@ -129,13 +129,23 @@ class ManualController:
         data["truncated"] = np.array([s["truncated"] for s in steps], dtype=np.bool_)
         data["dones"] = np.array([s["done"] for s in steps], dtype=np.bool_)
         data["t"] = np.array([s["t"] for s in steps], dtype=np.int32)
-        if "info" in steps[0] and steps[0]["info"]:
-            info_keys = steps[0]["info"].keys()
-            for k in info_keys:
-                data[f"info_{k}"] = np.array(
-                    [s["info"][k] for s in steps], 
-                    dtype=np.float32
-                )
+        scalar_info_keys = []
+        seen_info_keys = set()
+        for s in steps:
+            info_dict = s.get("info")
+            if not isinstance(info_dict, dict):
+                continue
+            for k, v in info_dict.items():
+                if k not in seen_info_keys and isinstance(v, (int, float, bool, np.number, np.bool_)):
+                    seen_info_keys.add(k)
+                    scalar_info_keys.append(k)
+        for k in scalar_info_keys:
+            vals = []
+            for s in steps:
+                info_dict = s.get("info")
+                v = info_dict.get(k, np.nan) if isinstance(info_dict, dict) else np.nan
+                vals.append(float(v) if isinstance(v, (int, float, bool, np.number, np.bool_)) else np.nan)
+            data[f"info_{k}"] = np.array(vals, dtype=np.float32)
         ts = time.strftime("%Y%m%d_%H%M%S")
         out_path = self.demo_dir / f"{base_name}_{ts}_ep{ep_idx:04d}.npz"
         np.savez_compressed(out_path, **data)
@@ -188,8 +198,23 @@ class ManualController:
                 self._update_spectator()
 
                 if record:
+                    obs_copy = self._npify_obs(obs)
+                    # Record the post-step applied control (matching AutopilotController) so
+                    # continuous BC targets at frame t align with obs[t] without 1-step lag.
+                    ego = getattr(self.env, "ego_vehicle", None)
+                    if ego is not None:
+                        control = ego.get_control()
+                        obs_copy["throttle"] = np.array([control.throttle], dtype=np.float32)
+                        obs_copy["brake"] = np.array([control.brake], dtype=np.float32)
+                        obs_copy["steering_angle"] = np.array([control.steer], dtype=np.float32)
+                        obs_copy["reverse"] = np.array([float(control.reverse)], dtype=np.float32)
+                    elif isinstance(next_obs, dict):
+                        for ctrl_k in ("throttle", "brake", "steering_angle", "reverse"):
+                            if ctrl_k in next_obs:
+                                obs_copy[ctrl_k] = np.asarray(next_obs[ctrl_k], dtype=np.float32)
+
                     steps.append({
-                        "obs": self._npify_obs(obs),
+                        "obs": obs_copy,
                         "action": action,
                         "reward": float(reward),
                         "terminated": bool(terminated),

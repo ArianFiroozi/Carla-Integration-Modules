@@ -183,14 +183,25 @@ class AutopilotController:
             stacked = np.stack([s["obs"][key] for s in steps], axis=0)
             arrays[f"obs_{key}"] = stacked.astype(np.float32)
 
-        # SAVE THE RAW PHYSICS
-        if "info" in steps[0] and steps[0]["info"]:
-            info_keys = steps[0]["info"].keys()
-            for key in info_keys:
-                arrays[f"info_{key}"] = np.array(
-                    [s["info"][key] for s in steps], 
-                    dtype=np.float32
-                )
+        # Save scalar raw physics telemetry safely (skip dicts like collision_forensics
+        # and non-scalar arrays like executed_action so step-0 crashes never break saving).
+        scalar_info_keys = []
+        seen_info_keys = set()
+        for s in steps:
+            info_dict = s.get("info")
+            if not isinstance(info_dict, dict):
+                continue
+            for key, val in info_dict.items():
+                if key not in seen_info_keys and isinstance(val, (int, float, bool, np.number, np.bool_)):
+                    seen_info_keys.add(key)
+                    scalar_info_keys.append(key)
+        for key in scalar_info_keys:
+            vals = []
+            for s in steps:
+                info_dict = s.get("info")
+                val = info_dict.get(key, np.nan) if isinstance(info_dict, dict) else np.nan
+                vals.append(float(val) if isinstance(val, (int, float, bool, np.number, np.bool_)) else np.nan)
+            arrays[f"info_{key}"] = np.array(vals, dtype=np.float32)
 
         # Keep dummy actions to match manual dataset format
         dummy_action = np.array([DUMMY_SPEED, DUMMY_TURN], dtype=np.int64)

@@ -20,20 +20,62 @@ from utils.seed_utils import seed_everything
 # 1. HELPER FUNCTIONS (From eval_sac.py)
 # ==============================================================================
 
-def load_norm_stats_from_bc_checkpoint():
+def load_norm_stats_from_bc_checkpoint(bc_checkpoint_path=None):
     """Try to find normalization stats from the BC experiment folder."""
+    candidates = []
+    if bc_checkpoint_path is not None:
+        candidates.append(Path(bc_checkpoint_path))
+    default_bc = Path(cfg.BC_CHECKPOINT_PATH)
+    if default_bc not in candidates:
+        candidates.append(default_bc)
+
+    for bc_ckpt in candidates:
+        try:
+            exp_dir = bc_ckpt.parents[1]
+            config_path = exp_dir / "config.json"
+            if config_path.exists():
+                with open(config_path, "r") as f:
+                    data = json.load(f)
+                stats = data.get("dataset_meta", {}).get("normalization_stats", {})
+                if stats:
+                    return stats
+        except Exception:
+            pass
+    return {}
+
+
+def resolve_bc_checkpoint_for_exp(config_path):
+    """Find the BC parent checkpoint path from the experiment's config.json or sac_config."""
     try:
-        bc_ckpt = Path(cfg.BC_CHECKPOINT_PATH)
-        exp_dir = bc_ckpt.parents[1]
-        config_path = exp_dir / "config.json"
-        if config_path.exists():
+        if config_path and Path(config_path).exists():
             with open(config_path, "r") as f:
-                data = json.load(f)
-            stats = data.get("dataset_meta", {}).get("normalization_stats", {})
-            return stats
+                exp_cfg = json.load(f)
+            bc_path = exp_cfg.get("BC_CHECKPOINT_PATH")
+            if bc_path and Path(bc_path).exists():
+                return Path(bc_path)
     except Exception:
         pass
-    return {}
+    return Path(cfg.BC_CHECKPOINT_PATH)
+
+
+def build_verifier_step_dict(next_obs, action_list, terminated, info):
+    """
+    Pack post-step `next_obs` and `info` from the same physics tick into a unified dict
+    for `compile_reward(..., mode='info')` vs `compile_reward(..., mode='obs')` comparison.
+    """
+    unified_dict = info.copy()
+    unified_dict.update({
+        'obs_ego_speed_x': float(next_obs.get("ego_speed_x", [0.0])[0]),
+        'obs_ego_speed_y': float(next_obs.get("ego_speed_y", [0.0])[0]),
+        'obs_lane_angle': float(next_obs.get("lane_angle", [0.0])[0]),
+        'obs_ego_in_lane_position_x': float(next_obs.get("ego_in_lane_position_x", [0.0])[0]),
+        'obs_throttle': float(action_list[0]),
+        'obs_brake': float(action_list[1]),
+        'obs_reverse': float(next_obs.get("reverse", [0.0])[0]),
+        'terminated': float(terminated),
+        'obs_presence': next_obs.get("presence", np.zeros((25, 11))),
+    })
+    return unified_dict
 
 def get_latest_experiment(root):
     folders = [f for f in Path(root).iterdir() if f.is_dir()]
@@ -94,7 +136,8 @@ def main():
     print(f"[LOG] Resolved Model Path: {model_path}")
     print(f"[LOG] Resolved Config Path: {config_path}")
 
-    norm_stats = load_norm_stats_from_bc_checkpoint()
+    bc_ckpt_path = resolve_bc_checkpoint_for_exp(config_path)
+    norm_stats = load_norm_stats_from_bc_checkpoint(bc_ckpt_path)
     if not norm_stats:
         print("[WARN] No normalization stats found. Using empty stats.")
     else:
@@ -147,20 +190,15 @@ def main():
             action_list = action.tolist() if hasattr(action, 'tolist') else list(action)
 
             next_obs, raw_reward, terminated, truncated, info = env.step(action_list)
-            
-            # Pack state into a unified dict simulating the dataset
-            unified_dict = info.copy()
-            unified_dict.update({
-                'obs_ego_speed_x': float(obs.get("ego_speed_x", [0.0])[0]),
-                'obs_ego_speed_y': float(obs.get("ego_speed_y", [0.0])[0]),
-                'obs_lane_angle': float(obs.get("lane_angle", [0.0])[0]),
-                'obs_ego_in_lane_position_x': float(obs.get("ego_in_lane_position_x", [0.0])[0]),
-                'obs_throttle': float(action_list[0]),
-                'obs_brake': float(action_list[1]),
-                'obs_reverse': 1.0 if float(action_list[0]) < 0 else 0.0,
-                'terminated': float(terminated),
-                'obs_presence': obs.get("presence", np.zeros((25, 11)))
-            })
+
+            if info.get("tick_failed_recovery"):
+                obs = next_obs
+                wrapper.reset()
+                episodes_run += 1
+                continue
+
+            # Pack post-step next_obs and info from the same physics tick into a unified dict
+            unified_dict = build_verifier_step_dict(next_obs, action_list, terminated, info)
 
             # COMPILE ON THE FLY
             r_true, m_true = compile_reward(unified_dict, general_config, mode="info", is_tensor=False)
