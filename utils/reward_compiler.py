@@ -2,25 +2,73 @@ import torch
 import numpy as np
 
 
-def _lead_gap_from_presence(presence, cell_length=2.0):
+def _lead_gap_from_presence(presence, cell_length=2.0, is_tensor=False):
     """
-    Approximate longitudinal center-to-center distance (m) to the nearest vehicle ahead,
-    from the 25x11 ego-centric presence grid (ego at row len//2; cols 4-5 span the ego
-    lane's +-2 m corridor, matching PROXIMITY_LAT_HALFWIDTH_M). Used when a live
-    'lead_gap_m' measurement is unavailable (offline relabeling) so preloaded expert
-    rewards stay consistent with the online reward. Returns a large value (= no penalty)
-    when nothing is ahead or the grid is unusable.
+    Approximate longitudinal center-to-center distance (m) to the nearest NPC vehicle
+    (presence == 1) ahead, from the 25x11 ego-centric presence grid (ego at row H//2,
+    col W//2; symmetric 3-column ego-lane corridor [ego_col-1, ego_col, ego_col+1]).
+    Supports 2D (H, W), batched 3D (B, H, W), and stacked 4D (B, W_stack, H, W) inputs
+    in both NumPy and PyTorch tensor modes. Returns 999.0 when no NPC is ahead.
     """
     try:
+        if is_tensor and torch.is_tensor(presence):
+            p = presence
+            if p.ndim == 4:
+                p = p[:, -1, :, :]
+            if p.ndim == 2:
+                H, W = p.shape
+                if H < 15 or W < 7:
+                    return torch.tensor(999.0, device=p.device, dtype=torch.float32)
+                ego_row = H // 2
+                ego_col = W // 2
+                corridor = p[ego_row + 1:, ego_col - 1 : ego_col + 2]
+                has_npc = ((corridor > 0.5) & (corridor < 1.5)).any(dim=-1)
+                n_rows = has_npc.shape[0]
+                row_dists = torch.arange(1, n_rows + 1, device=p.device, dtype=torch.float32) * float(cell_length)
+                masked = torch.where(has_npc, row_dists, torch.full_like(row_dists, 999.0))
+                return masked.min()
+            if p.ndim == 3:
+                B, H, W = p.shape
+                if H < 15 or W < 7:
+                    return torch.full((B,), 999.0, device=p.device, dtype=torch.float32)
+                ego_row = H // 2
+                ego_col = W // 2
+                corridor = p[:, ego_row + 1:, ego_col - 1 : ego_col + 2]
+                has_npc = ((corridor > 0.5) & (corridor < 1.5)).any(dim=-1)
+                n_rows = has_npc.shape[1]
+                row_dists = torch.arange(1, n_rows + 1, device=p.device, dtype=torch.float32) * float(cell_length)
+                masked = torch.where(
+                    has_npc,
+                    row_dists.unsqueeze(0),
+                    torch.full((1, 1), 999.0, device=p.device, dtype=torch.float32),
+                )
+                return masked.min(dim=-1).values
+            return 999.0
+
         p = presence
         if hasattr(p, "detach"):
             p = p.detach().cpu().numpy()
         p = np.asarray(p)
-        if p.ndim != 2 or p.shape[0] < 15 or p.shape[1] < 6:
+        if p.ndim == 4:
+            p = p[:, -1, :, :]
+        if p.ndim == 3:
+            B, H, W = p.shape
+            if H < 15 or W < 7:
+                return np.full((B,), 999.0, dtype=np.float32)
+            ego_row = H // 2
+            ego_col = W // 2
+            corridor = p[:, ego_row + 1:, ego_col - 1 : ego_col + 2]
+            has_npc = ((corridor > 0.5) & (corridor < 1.5)).any(axis=-1)
+            n_rows = has_npc.shape[1]
+            row_dists = np.arange(1, n_rows + 1, dtype=np.float32) * float(cell_length)
+            masked = np.where(has_npc, row_dists[None, :], 999.0)
+            return masked.min(axis=-1).astype(np.float32)
+        if p.ndim != 2 or p.shape[0] < 15 or p.shape[1] < 7:
             return 999.0
         ego_row = p.shape[0] // 2
-        corridor = p[ego_row + 1:, 4:6]          # cells strictly ahead, ego-lane corridor
-        occupied_rows = np.where((corridor > 0.5).any(axis=1))[0]
+        ego_col = p.shape[1] // 2
+        corridor = p[ego_row + 1:, ego_col - 1 : ego_col + 2]  # cells strictly ahead, symmetric ego-lane corridor
+        occupied_rows = np.where(((corridor > 0.5) & (corridor < 1.5)).any(axis=1))[0]
         if occupied_rows.size == 0:
             return 999.0
         return float((occupied_rows[0] + 1) * cell_length)
@@ -88,7 +136,11 @@ def compile_reward(data, cfg, mode="info", is_tensor=False):
         # from the presence grid (pre-change recordings); otherwise no vehicle ahead.
         lead_gap = data.get('lead_gap_m', None) if isinstance(data, dict) else None
         if lead_gap is None:
-            lead_gap = _lead_gap_from_presence(data['obs_presence']) if (isinstance(data, dict) and 'obs_presence' in data) else 999.0
+            lead_gap = (
+                _lead_gap_from_presence(data['obs_presence'], is_tensor=is_tensor)
+                if (isinstance(data, dict) and 'obs_presence' in data)
+                else 999.0
+            )
 
     elif mode == "obs":
         speed_ms = sqrt(data['obs_ego_speed_x']**2 + data['obs_ego_speed_y']**2)
@@ -110,7 +162,11 @@ def compile_reward(data, cfg, mode="info", is_tensor=False):
         is_terminal_raw = data['terminated']
 
         # Lead-vehicle gap approximated from the presence grid (offline data has no live scan)
-        lead_gap = _lead_gap_from_presence(data['obs_presence']) if (isinstance(data, dict) and 'obs_presence' in data) else 999.0
+        lead_gap = (
+            _lead_gap_from_presence(data['obs_presence'], is_tensor=is_tensor)
+            if (isinstance(data, dict) and 'obs_presence' in data)
+            else 999.0
+        )
 
     else:
         raise ValueError("Invalid mode. Choose 'info' or 'obs'.")
@@ -147,6 +203,8 @@ def compile_reward(data, cfg, mode="info", is_tensor=False):
     # crash penalty was a cliff with no warning signal, so "freeze and wait" was the only safe
     # behavior the value function could represent.
     if is_tensor and torch.is_tensor(lead_gap):
+        if lead_gap.ndim < speed_ms.ndim:
+            lead_gap = lead_gap.view_as(speed_ms)
         proximity_frac = torch.clamp(1.0 - lead_gap / cfg.PROXIMITY_DIST_M, 0.0, 1.0)
     else:
         proximity_frac = min(1.0, max(0.0, 1.0 - float(lead_gap) / cfg.PROXIMITY_DIST_M))

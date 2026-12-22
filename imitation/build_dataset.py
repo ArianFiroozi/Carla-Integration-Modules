@@ -89,6 +89,14 @@ def to_plain(obj):
         return int(obj)
     return obj
 
+def _safe_relpath(path, root):
+    resolved = Path(path).resolve()
+    try:
+        return str(resolved.relative_to(root))
+    except ValueError:
+        return str(resolved)
+
+
 def save_dataset_meta(stats, obs_keys, obs_shapes, total_kept, files, mode, norm_stats=None):
     """Save dataset metadata (.meta.json) next to the .npz file."""
     clean_stats = to_plain(stats)
@@ -108,8 +116,8 @@ def save_dataset_meta(stats, obs_keys, obs_shapes, total_kept, files, mode, norm
 
     meta = {
         "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "dataset_path": str(BC_OUT_PATH.resolve().relative_to(PROJECT_ROOT)),
-        "source_files": [str(Path(f).resolve().relative_to(PROJECT_ROOT)) for f in files],
+        "dataset_path": _safe_relpath(BC_OUT_PATH, PROJECT_ROOT),
+        "source_files": [_safe_relpath(f, PROJECT_ROOT) for f in files],
         "total_samples": int(total_kept),
         "observation_keys": list(obs_keys),
         "observation_shapes": {k: list(v) for k, v in obs_shapes.items()},
@@ -375,51 +383,90 @@ def remap_presence_grid(out_obs, mapping=None, verify=True):
     return out_obs
 
 
-def apply_mirror_augmentation(out_obs, out_actions, mode):
-    """
-    Mirrors dataset. Flips grids horizontally and negates lateral/steering variables.
-    Works perfectly across temporal windows of shape [Batch, Window, H, W].
-    """
-    if "obs_steering_angle" not in out_obs:
-        return out_obs, out_actions
-
+def _compute_mirror_mask(out_obs, out_actions, mode):
+    """Compute boolean selection mask for horizontal mirror augmentation."""
+    prefix = "next_" if any(k.startswith("next_") for k in out_obs) else ""
+    steer_key = f"{prefix}obs_steering_angle"
+    if steer_key not in out_obs:
+        return None
     if mode == "continuous":
-        steer = out_obs["obs_steering_angle"].reshape(-1)
-        mirror_mask = np.abs(steer) > MIRROR_STEERING_THRESHOLD
-    else:
-        left_idx = TURN_MAP.get("left", 0) if isinstance(TURN_MAP, dict) else 0
-        right_idx = TURN_MAP.get("right", 1) if isinstance(TURN_MAP, dict) else 1
-        turn = out_actions[:, 1]
-        mirror_mask = (turn == left_idx) | (turn == right_idx)
+        steer = out_obs[steer_key].reshape(-1)
+        return np.abs(steer) > MIRROR_STEERING_THRESHOLD
+    right_idx = 0
+    left_idx = 1
+    turn = out_actions[:, 1]
+    return (turn == left_idx) | (turn == right_idx)
+
+
+def apply_mirror_augmentation(out_obs, out_actions, mode, mirror_mask=None):
+    """
+    Mirrors dataset. Flips grids horizontally, negates lateral/steering variables
+    (including obs_ego_speed_y and continuous action steer), swaps obs_dist_left/right,
+    and supports both `obs_*` and `next_obs_*` observation dictionaries.
+    Works across temporal windows of shape [Batch, Window, H, W].
+    """
+    prefix = "next_" if any(k.startswith("next_") for k in out_obs) else ""
+    if mirror_mask is None:
+        mirror_mask = _compute_mirror_mask(out_obs, out_actions, mode)
+        if mirror_mask is None:
+            return out_obs, out_actions
 
     m = int(mirror_mask.sum())
-    if m == 0: return out_obs, out_actions
+    if m == 0:
+        return out_obs, out_actions
 
+    n_obs = len(mirror_mask)
     obs_m = {k: v[mirror_mask].copy() for k, v in out_obs.items()}
-    act_m = out_actions[mirror_mask].copy()
 
-    # Mirror Actions
-    if mode == "discrete":
-        act_m[act_m[:, 1] == left_idx, 1] = right_idx
-        act_m[act_m[:, 1] == right_idx, 1] = left_idx
+    # Mirror Actions only when `out_actions` matches `out_obs` length (avoids double-mirroring
+    # when mirroring `out_next_rl` with an already-augmented `out_actions_rl`).
+    mirror_actions = out_actions is not None and len(out_actions) == n_obs
+    if mirror_actions:
+        act_m = out_actions[mirror_mask].copy()
+        if mode == "discrete":
+            right_idx, left_idx = 0, 1
+            is_left = act_m[:, 1] == left_idx
+            is_right = act_m[:, 1] == right_idx
+            act_m[is_left, 1] = right_idx
+            act_m[is_right, 1] = left_idx
+        else:
+            if act_m.ndim == 2 and act_m.shape[1] >= 3:
+                act_m[:, 2] = -act_m[:, 2]
 
     # Mirror Observations
-    for k, v in obs_m.items():
-        # Negate lateral scalars
-        if k in ("obs_steering_angle", "obs_lane_angle", "obs_ego_in_lane_position_x"):
+    lateral_negate_keys = {
+        "obs_steering_angle",
+        "obs_lane_angle",
+        "obs_ego_in_lane_position_x",
+        "obs_ego_speed_y",
+    }
+    for k, v in list(obs_m.items()):
+        base_k = k[5:] if k.startswith("next_") else k
+        if base_k in lateral_negate_keys:
             obs_m[k] = -v
-        # Flip grids horizontally (axis=-1 is width)
-        elif k in GRID_KEYS:
+        elif base_k in GRID_KEYS:
             flipped = np.flip(v, axis=-1)
             # Lateral speed left becomes right, so it must ALSO be negated
-            if k == "obs_speed_y":
+            if base_k == "obs_speed_y":
                 flipped = -flipped
             obs_m[k] = flipped
 
+    # Swap left and right spatial distances after horizontal flip
+    left_dist_k = f"{prefix}obs_dist_left"
+    right_dist_k = f"{prefix}obs_dist_right"
+    if left_dist_k in obs_m and right_dist_k in obs_m:
+        obs_m[left_dist_k], obs_m[right_dist_k] = (
+            obs_m[right_dist_k].copy(),
+            obs_m[left_dist_k].copy(),
+        )
+
     out_obs_aug = {k: np.concatenate([out_obs[k], obs_m[k]], axis=0) for k in out_obs}
-    out_actions_aug = np.concatenate([out_actions, act_m], axis=0)
-    
-    print(f"[MIRROR] Added {m} mirrored samples (dataset size -> {len(out_actions_aug)})")
+    if mirror_actions:
+        out_actions_aug = np.concatenate([out_actions, act_m], axis=0)
+    else:
+        out_actions_aug = out_actions
+
+    print(f"[MIRROR] Added {m} mirrored samples (dataset size -> {len(next(iter(out_obs_aug.values())))})")
     return out_obs_aug, out_actions_aug
 
 def simplify_actions(out_obs, out_actions):
@@ -445,6 +492,23 @@ def simplify_actions(out_obs, out_actions):
 # 3. PIPELINE PASSES (Memory-efficient Pre-allocation)
 # ==============================================================================
 
+def _select_valid_indices(mask, terminated):
+    """
+    Select episode indices that have full history (`>= WINDOW_SIZE - 1`) and either
+    have a recorded next frame (`< T - 1`) or are a true terminal crash (`terminated[t]`,
+    whose `done=1` masks `next_obs` in Bellman backups). Shared by pass_1 and pass_2
+    so pre-allocated counts and written rows always match exactly.
+    """
+    T = len(mask)
+    valid_indices = np.where(mask)[0]
+    if T == 0 or len(valid_indices) == 0:
+        return valid_indices[:0]
+    term_arr = np.asarray(terminated, dtype=bool)
+    in_history = valid_indices >= (WINDOW_SIZE - 1)
+    has_next_or_terminal = (valid_indices < (T - 1)) | term_arr[valid_indices]
+    return valid_indices[in_history & has_next_or_terminal]
+
+
 def pass_1_compute_masks(files, stats, mode, rng):
     """Calculates exactly how many valid windows each file yields."""
     keep_masks = []
@@ -465,11 +529,8 @@ def pass_1_compute_masks(files, stats, mode, rng):
                 obs_shapes[k] = (1,) if d[k].ndim == 1 else d[k].shape[1:]
 
         mask = compute_episode_mask(d, stats, mode, rng)
-        
-        # A frame is only a valid TARGET if we have enough physical history for it
-        # i.e., index >= WINDOW_SIZE - 1
-        valid_count = np.sum(mask[WINDOW_SIZE - 1:])
-        total_kept += int(valid_count)
+        valid_indices = _select_valid_indices(mask, d["terminated"])
+        total_kept += int(len(valid_indices))
         keep_masks.append(mask)
 
     stats["kept"] = total_kept
@@ -510,22 +571,23 @@ def pass_2_build_dataset(files, keep_masks, total_kept, obs_keys, obs_shapes):
 
         add_spatial_features(d)
 
-        valid_indices = np.where(mask)[0]
-        # Ensure we clamp boundaries so src_idx + 1 can look ahead cleanly into history sequences
-        valid_indices = valid_indices[(valid_indices >= (WINDOW_SIZE - 1)) & (valid_indices < len(mask) - 1)]
+        valid_indices = _select_valid_indices(mask, d["terminated"])
         n = len(valid_indices)
 
         if n == 0:
             continue
+
+        last_frame = len(mask) - 1
 
         # WINDOW STARTS → shape (n,)
         window_starts = valid_indices - (WINDOW_SIZE - 1)
 
         # Build (n, WINDOW_SIZE) table of indices
         index_table = window_starts[:, None] + np.arange(WINDOW_SIZE)
-        
-        # Shift temporal indexing look-ahead step forward to map next_states cleanly
-        next_index_table = index_table + 1
+
+        # Shift temporal indexing look-ahead step forward; clamp terminal crash frame T-1
+        # safely in-bounds (its done=1 masks next_obs in RL Bellman targets).
+        next_index_table = np.minimum(index_table + 1, last_frame)
 
         # 1. Batch copy GRID KEYS
         for k in GRID_KEYS:
@@ -534,7 +596,7 @@ def pass_2_build_dataset(files, keep_masks, total_kept, obs_keys, obs_shapes):
 
         # 2. Batch copy scalars
         scalar_src = valid_indices
-        scalar_next_src = valid_indices + 1 # Target indices for s' tracking
+        scalar_next_src = np.minimum(valid_indices + 1, last_frame) # Target indices for s' tracking
         for k in obs_keys:
             if k not in GRID_KEYS:
                 out_obs[k][idx:idx+n] = d[k][scalar_src]
@@ -592,6 +654,11 @@ def pass_2_build_dataset(files, keep_masks, total_kept, obs_keys, obs_shapes):
             out_rewards[idx + i] = compiled_reward
 
         idx += n
+
+    if idx != total_kept:
+        raise RuntimeError(
+            f"[DATA FATAL] Dataset row count mismatch: allocated {total_kept}, wrote {idx}"
+        )
 
     # SANITY GATE: continuous control targets must be physically plausible. Corrupt demo
     # files (e.g. round-1 interventions with throttle=9.0) must abort the build, not
@@ -702,9 +769,16 @@ def run_pipeline(mode, visualize=False, extra_dirs=None, upweight=1):
     
     out_obs_bc = remap_presence_grid(out_obs_bc, verify=False)
     if MIRROR_DATASET:
-        out_obs_bc, out_actions_bc = apply_mirror_augmentation(out_obs_bc, out_actions_bc, mode)
+        bc_mirror_mask = _compute_mirror_mask(out_obs_bc, out_actions_bc, mode)
+        if bc_mirror_mask is not None and int(bc_mirror_mask.sum()) > 0:
+            out_obs_bc, out_actions_bc = apply_mirror_augmentation(
+                out_obs_bc, out_actions_bc, mode, mirror_mask=bc_mirror_mask
+            )
+            out_rewards_bc = np.concatenate([out_rewards_bc, out_rewards_bc[bc_mirror_mask]], axis=0)
+            total_kept_bc = len(out_actions_bc)
     if mode == "discrete" and SIMPLIFY_ACTIONS:
         out_obs_bc, out_actions_bc = simplify_actions(out_obs_bc, out_actions_bc)
+        total_kept_bc = len(out_actions_bc)
 
     # =========================================================================
     # PASS B: RUN REINFORCEMENT LEARNING COMPILATION (SAC REPLAY BUFFER FORMAT)
@@ -729,9 +803,18 @@ def run_pipeline(mode, visualize=False, extra_dirs=None, upweight=1):
     out_next_rl = remap_presence_grid(out_next_rl, verify=False) # Ensure next state keys mirror processing updates
     
     if MIRROR_DATASET:
-        out_obs_rl, out_actions_rl = apply_mirror_augmentation(out_obs_rl, out_actions_rl, mode)
-        # Re-run mirror logic over next-states so augmentation tracks are completely synchronous
-        out_next_rl, _ = apply_mirror_augmentation(out_next_rl, out_actions_rl, mode) 
+        rl_mirror_mask = _compute_mirror_mask(out_obs_rl, out_actions_rl, mode)
+        if rl_mirror_mask is not None and int(rl_mirror_mask.sum()) > 0:
+            out_obs_rl, out_actions_rl = apply_mirror_augmentation(
+                out_obs_rl, out_actions_rl, mode, mirror_mask=rl_mirror_mask
+            )
+            # Re-run mirror logic over next-states with the exact same row mask so transitions stay aligned
+            out_next_rl, _ = apply_mirror_augmentation(
+                out_next_rl, out_actions_rl, mode, mirror_mask=rl_mirror_mask
+            )
+            out_rewards_rl = np.concatenate([out_rewards_rl, out_rewards_rl[rl_mirror_mask]], axis=0)
+            out_dones_rl = np.concatenate([out_dones_rl, out_dones_rl[rl_mirror_mask]], axis=0)
+            total_kept_rl = len(out_actions_rl)
         
     # Revert tracking boundaries back to safety baselines
     DROP_TERMINATED = old_drop_term
@@ -787,8 +870,8 @@ def run_pipeline(mode, visualize=False, extra_dirs=None, upweight=1):
     with open(rl_meta_path, "w") as f:
         meta = {
             "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-            "dataset_path": str(RL_OUT_PATH.resolve().relative_to(PROJECT_ROOT)),
-            "source_files": [str(Path(f).resolve().relative_to(PROJECT_ROOT)) for f in files],
+            "dataset_path": _safe_relpath(RL_OUT_PATH, PROJECT_ROOT),
+            "source_files": [_safe_relpath(f, PROJECT_ROOT) for f in files],
             "total_samples": int(total_kept_rl),
             "observation_keys": list(obs_keys_rl),
             "observation_shapes": {k: list(v) for k, v in obs_shapes_rl.items()},
@@ -859,7 +942,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     if args.out_path:
-        BC_OUT_PATH = Path(args.BC_OUT_PATH)
+        BC_OUT_PATH = Path(args.out_path)
 
     run_pipeline(mode=args.action_mode, visualize=args.visualize or bc_config.BUILD_VISUALIZE,
                  extra_dirs=args.extra_dirs, upweight=args.upweight)
