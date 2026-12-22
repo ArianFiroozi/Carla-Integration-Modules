@@ -667,9 +667,10 @@ class BCAnchorEvaluator:
             if ckpt.get("mode", "continuous") != "continuous":
                 print(f"[INFO] BC anchor is not continuous mode; skipping.")
                 return None
+            is_gaussian = bool(ckpt.get("is_gaussian", False))
             policy = ImitationPolicy(
                 mode="continuous",
-                is_gaussian=False,
+                is_gaussian=is_gaussian,
                 grid_channels=ckpt["grid_channels"],
                 scalar_dim=ckpt["scalar_dim"],
                 cnn_channels=cfg.CNN_CHANNELS,
@@ -696,7 +697,12 @@ class BCAnchorEvaluator:
             with torch.no_grad():
                 pred = self.policy(grid_t, scalars_t)
                 if isinstance(pred, tuple):
-                    pred = pred[0]
+                    raw_mean = pred[0]
+                    pred = (
+                        self.policy.squash_action(raw_mean)
+                        if hasattr(self.policy, "squash_action")
+                        else torch.tanh(raw_mean) * self.policy.action_scale + self.policy.action_bias
+                    )
                 return pred.detach().cpu().numpy()[0].astype(np.float32)
         except Exception:
             return None

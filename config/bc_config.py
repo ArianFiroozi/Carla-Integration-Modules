@@ -54,7 +54,7 @@ DEMO_LIST= [
 # Policy action space type: "discrete" or "continuous" (throttle, brake, steer)
 ACTION_MODE = "continuous" 
 # True if policy models action distribution as a Gaussian, False for deterministic output
-IS_GAUSSIAN = False  #TODO: this has a bug and i was too lazy to debug , dont activate it unless you fixed the bug the bug is in training script and imitation policy 
+IS_GAUSSIAN = False
 # Lower bound limit constraint for Gaussian policy standard deviation parameter
 MIN_STD=0.05
 # Upper bound limit constraint for Gaussian policy standard deviation parameter

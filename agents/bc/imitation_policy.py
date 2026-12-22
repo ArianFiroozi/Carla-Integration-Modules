@@ -23,7 +23,8 @@ class ImitationPolicy(nn.Module):
         scalar_n_mlp_layers = 2,
         scalar_mlp_hidden_size = 64,
         latent_dim=128,
-        action_low=None, action_high=None
+        action_low=None, action_high=None,
+        log_std_min=-3, log_std_max=1,
     ):
         super().__init__()
         self.mode = mode
@@ -60,6 +61,8 @@ class ImitationPolicy(nn.Module):
             if is_gaussian:
                 self.actor = BCGaussianContinuousHead(
                     latent_dim=latent_dim,
+                    log_std_min=log_std_min,
+                    log_std_max=log_std_max,
                     n_mlp_layers=head_n_mlp_layers,
                     mlp_hidden_size=head_mlp_hidden_size,
                     decoupled=decoupled
@@ -72,21 +75,23 @@ class ImitationPolicy(nn.Module):
                     decoupled=decoupled
                 )
 
+    def squash_action(self, raw_mean):
+        """Map pre-tanh mean tensor to physical environment action bounds."""
+        return torch.tanh(raw_mean) * self.action_scale + self.action_bias
+
     def forward(self, grid, scalars):
         latent = self.extractor(grid, scalars)
 
         if self.mode == "continuous" and self.is_gaussian:
+            # Return pre-tanh (mean, log_std), matching SACActor and AWACActor semantics.
+            # Training computes squashed_gaussian_nll on pre-tanh mean; inference callers
+            # squash deterministically via squash_action(mean) and std = log_std.exp().
             mean, log_std = self.actor(latent)
-            # squash mean to env bounds
-            a = torch.tanh(mean)
-            mean = a * self.action_scale + self.action_bias
             return mean, log_std
 
         elif self.mode == "continuous":
             raw = self.actor(latent)
-            a = torch.tanh(raw)
-            action = a * self.action_scale + self.action_bias
-            return action
+            return self.squash_action(raw)
 
         else:
             return self.actor(latent)

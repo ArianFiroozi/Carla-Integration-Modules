@@ -124,13 +124,16 @@ class BCGaussianContinuousHead(nn.Module):
             self.mean_head = nn.Linear(out_dim, action_dim)
             self.log_std_head = nn.Linear(out_dim, action_dim)
 
-        # bias init TODO: add to config
+        # Zero-init log_std projection weights so initial log_std equals init_bias
+        # independently of latent features in both shared and decoupled heads.
         if not decoupled:
             self.log_std_head.bias.data.fill_(init_bias)
             nn.init.zeros_(self.log_std_head.weight)
         else:
             self.speed_logstd.bias.data.fill_(init_bias)
+            nn.init.zeros_(self.speed_logstd.weight)
             self.steer_logstd.bias.data.fill_(init_bias)
+            nn.init.zeros_(self.steer_logstd.weight)
             
 
 

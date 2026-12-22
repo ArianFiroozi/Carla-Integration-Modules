@@ -51,12 +51,13 @@ def atanh(x):
     # numerically stable inverse tanh
     return 0.5 * (torch.log1p(x) - torch.log1p(-x))
 
-def squashed_gaussian_nll(mean, log_std, target, action_scale, action_bias, eps=1e-6):
+def squashed_gaussian_nll(mean, log_std, target, action_scale, action_bias, eps=1e-6, reduce_dims=True):
     """
     Negative log-likelihood of target under tanh-squashed Gaussian with affine scaling.
     mean, log_std: (B, A) raw Gaussian params in pre-tanh space
     target: (B, A) in env action space (scaled)
     action_scale, action_bias: (A,)
+    reduce_dims: if True returns (B,) summed over action dims; if False returns (B, A) per-dim NLL.
     """
     # 1) map target -> [-1,1] tanh space
     y = (target - action_bias) / action_scale
@@ -80,6 +81,8 @@ def squashed_gaussian_nll(mean, log_std, target, action_scale, action_bias, eps=
     # and dy/dz = (1 - y^2) * action_scale
     log_prob = log_prob - log_det_tanh - log_det_scale
 
+    if not reduce_dims:
+        return -log_prob  # (B, A)
     # NLL per element -> sum over action dims
     nll = -log_prob.sum(dim=1)  # (B,)
     return nll
@@ -158,6 +161,9 @@ def evaluate_continuous(model, loader, device, is_gaussian=False, cfg=None):
     nll_sum = 0.0
     std_sum = 0.0
     n = 0
+    n_samples = 0
+    log_std_min = math.log(c.MIN_STD)
+    log_std_max = math.log(c.MAX_STD)
 
     # For variance tracking
     all_pred_throttle = []
@@ -173,7 +179,7 @@ def evaluate_continuous(model, loader, device, is_gaussian=False, cfg=None):
         # Handle Gaussian vs Standard Continuous
         if is_gaussian:
             mean, log_std = pred
-            log_std = torch.clamp(log_std, min=c.MIN_STD, max=c.MAX_STD)
+            log_std = torch.clamp(log_std, min=log_std_min, max=log_std_max)
 
             nll = squashed_gaussian_nll(
                 mean, log_std, target,
@@ -198,6 +204,7 @@ def evaluate_continuous(model, loader, device, is_gaussian=False, cfg=None):
         all_pred_steer.append(point_pred[:, 2])
 
         n += np.prod(target.shape)
+        n_samples += target.size(0)
 
     # ---- Compute Variances ----
     all_pred_throttle = torch.cat(all_pred_throttle).cpu().numpy()
@@ -217,7 +224,7 @@ def evaluate_continuous(model, loader, device, is_gaussian=False, cfg=None):
     }
     # We use NLL as the primary validation loss for early-stopping if Gaussian
     if is_gaussian:
-        metrics["nll"] = nll_sum / n
+        metrics["nll"] = nll_sum / n_samples
         metrics["loss"] = metrics["nll"]
         metrics["avg_std"] = std_sum / n
     else:
@@ -294,8 +301,11 @@ def debug_sampler_distribution(steer, weights, n_samples=200000):
         print(f"{lo:+.1f} to {hi:+.1f} | raw {raw_pct:5.2f}% -> sampled {samp_pct:5.2f}%")
 
 
-def train_epoch_continuous(model, loader, opt, device, cfg=None):
+def train_epoch_continuous(model, loader, opt, device, cfg=None, is_gaussian=None):
     c = cfg if cfg is not None else bc_config
+    use_gaussian = c.IS_GAUSSIAN if is_gaussian is None else bool(is_gaussian)
+    log_std_min = math.log(c.MIN_STD)
+    log_std_max = math.log(c.MAX_STD)
     model.train()
     total_loss = 0
     seen = 0
@@ -307,22 +317,19 @@ def train_epoch_continuous(model, loader, opt, device, cfg=None):
 
         pred = model(grid, scalars)
 
-
-        if c.IS_GAUSSIAN:
+        if use_gaussian:
             mean, log_std = pred
-            log_std = torch.clamp(log_std, min=c.MIN_STD, max=c.MAX_STD)
+            log_std = torch.clamp(log_std, min=log_std_min, max=log_std_max)
 
-            # action_scale/action_bias should be buffers in the policy
-            nll = squashed_gaussian_nll(
+            # action_scale/action_bias are registered buffers in the policy;
+            # keep per-dimension NLL (B, 3) when weighted loss is active, else (B,)
+            per_element_loss = squashed_gaussian_nll(
                 mean, log_std, target,
-                model.action_scale, model.action_bias
+                model.action_scale, model.action_bias,
+                reduce_dims=not c.USE_WEIGHTED_LOSS,
             )
-            per_element_loss = nll  # (B,)
-
         else:
-            # STANDARD MODE (Smooth L1 Loss)
-            # per_element_loss = F.smooth_l1_loss(pred, target, reduction='none', beta=0.1)
-            ## STANDARD MODE (MSE)
+            # STANDARD MODE (MSE)
             per_element_loss = (pred - target) ** 2
             
 
@@ -477,15 +484,19 @@ def build_bc_model(mode, is_gaussian, grid_channels, scalar_dim, n_speed=None, n
 
     if mode == "discrete":
         return ImitationPolicy(
-            mode="continuous",
-            is_gaussian=is_gaussian,
-            action_low=c.ACTION_LOW,
-            action_high=c.ACTION_HIGH,
+            mode="discrete",
+            is_gaussian=False,
+            n_speed=n_speed,
+            n_turn=n_turn,
             **kwargs
         )
     return ImitationPolicy(
         mode="continuous",
         is_gaussian=is_gaussian,
+        action_low=getattr(c, "ACTION_LOW", None),
+        action_high=getattr(c, "ACTION_HIGH", None),
+        log_std_min=math.log(getattr(c, "MIN_STD", 0.05)),
+        log_std_max=math.log(getattr(c, "MAX_STD", 1.0)),
         **kwargs
     )
 
@@ -522,7 +533,7 @@ def main():
 
     DATASET_PATH = None
     dataset_meta = None
-    if args.mode == args.mode == "discrete":
+    if args.mode == "discrete":
         DATASET_PATH = bc_config.DISCRETE_DATASET_PATH
     else: 
         DATASET_PATH = bc_config.CONTINUOUS_DATASET_PATH
@@ -562,6 +573,7 @@ def main():
     "max_std": bc_config.MAX_STD,
     "weight_sampling": bc_config.WEIGHTED_SAMPLING,
     "cnn_channels": bc_config.CNN_CHANNELS,
+    "kernel_sizes": bc_config.KERNEL_SIZES,
     "head_n_mlp_layers": bc_config.HEAD_N_MLP_LAYERS,
     "head_mlp_hidden_size": bc_config.HEAD_MLP_HIDDEN_SIZE,
     "scalar_n_mlp_layers": bc_config.SCALAR_N_MLP_LAYERS,
@@ -606,17 +618,15 @@ def main():
 
 
     if args.mode == "continuous" and bc_config.WEIGHTED_SAMPLING in ["inverse", "handmade"]:
-        # Only load the raw dataset into memory if we actually need it for weights
-        data_raw = np.load(DATASET_PATH)
-        
-        throttle = data_raw["target_throttle"].astype(np.float32).squeeze()
-        steer = data_raw["target_steering_angle"].astype(np.float32).squeeze()
-        
+        # Read targets directly from the instantiated dataset so sampling weights stay
+        # 1:1 aligned with `ds` even when USE_CONTINUOUS_UNDERSAMPLING drops straight frames.
+        throttle = ds.targets[:, 0].astype(np.float32)
+        brake = ds.targets[:, 1].astype(np.float32)
+        steer = ds.targets[:, 2].astype(np.float32)
+
         if bc_config.WEIGHTED_SAMPLING == "handmade":
-            brake = data_raw["target_brake"].astype(np.float32).squeeze()
-            
             continuous_weights = np.ones_like(throttle, dtype=np.float32)
-            
+
             # emphasize movement
             continuous_weights[throttle > 0.2] *= 5.0
             # emphasize turning
@@ -721,21 +731,6 @@ def main():
 
     opt = optim.AdamW(model.parameters(), lr=args.lr)
 
-    # Set up Continuous Loss Functions
-    if args.mode == "continuous":
-        if args.is_gaussian:
-            # Negative Log-Likelihood for Gaussian
-            def criterion(pred, target):
-                mean, std = pred
-
-                std = torch.clamp(std, bc_config.MIN_STD, bc_config.MAX_STD)
-
-                dist = torch.distributions.Normal(mean, std)
-                return -dist.log_prob(target).mean()
-
-        else:
-            criterion = nn.MSELoss()
-
     best_val = float("inf")
     patience_counter = 0
 
@@ -803,7 +798,7 @@ def main():
 
         else:
             train_loss = train_epoch_continuous(
-                model, train_loader, opt, device
+                model, train_loader, opt, device, is_gaussian=args.is_gaussian
             )
 
             val_metrics = evaluate_continuous(
@@ -882,8 +877,8 @@ def main():
         #     "grid_channels": grid_channels
         # }, checkpoint_path)
 
-        # -------- Best model + Early stopping --------        
-            is_variance_ok = True 
+        # -------- Best model + Early stopping --------
+        is_variance_ok = True
         if args.mode == "continuous":
             steer_var = val_metrics.get("var_steer", 1.0) 
             throttle_var = val_metrics.get("var_throttle", 1.0)

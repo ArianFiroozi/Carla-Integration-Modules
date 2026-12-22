@@ -136,9 +136,14 @@ class ImitationController:
             with torch.no_grad():
                 # BC policy forward pass, shape [1, 3] -> [throttle, brake, steer]
                 raw = self.policy(grid_t, scal_t)
-                # Handle both tuple output (mean, std) and direct output
+                # Handle both Gaussian tuple (pre-tanh mean, log_std) and direct deterministic output
                 if isinstance(raw, tuple):
-                    raw = raw[0]
+                    raw_mean = raw[0]
+                    raw = (
+                        self.policy.squash_action(raw_mean)
+                        if hasattr(self.policy, "squash_action")
+                        else torch.tanh(raw_mean) * self.policy.action_scale + self.policy.action_bias
+                    )
                 raw = raw.squeeze(0).cpu().numpy()
             
             # Clip to valid ranges

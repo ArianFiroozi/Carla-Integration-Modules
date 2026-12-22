@@ -5,6 +5,7 @@ import argparse
 import json
 import math
 import random
+from types import SimpleNamespace
 import numpy as np
 import torch
 from CarlaEnv.env import CarlaEnv
@@ -75,9 +76,14 @@ def predict_action(policy, obs, wrapper: CarlaObsWrapper):
         else:
             pred = policy(grid_t, scalars_t)
             if isinstance(pred, tuple):
-                mean, std = pred
-                action = mean.cpu().numpy()[0]
-                uncertainty = std.cpu().numpy()[0]
+                raw_mean, log_std = pred
+                squashed_mean = (
+                    policy.squash_action(raw_mean)
+                    if hasattr(policy, "squash_action")
+                    else torch.tanh(raw_mean) * policy.action_scale + policy.action_bias
+                )
+                action = squashed_mean.cpu().numpy()[0]
+                uncertainty = log_std.exp().cpu().numpy()[0]
             else:
                 action = pred.cpu().numpy()[0]
                 uncertainty = None
@@ -303,25 +309,44 @@ def resolve_paths(args):
         eval_dir.mkdir(exist_ok=True)
     return model_path, config_path, eval_dir
 
-def load_policy_from_checkpoint(model_path, config_path):
-    ckpt = torch.load(model_path, map_location=DEVICE)
-    with open(config_path, "r") as f:
-        cfg = json.load(f)
+def build_wrapper_cfg_from_exp_config(exp_cfg):
+    """Build a CarlaObsWrapper config namespace from a BC experiment's config.json."""
+    pipe = exp_cfg.get("dataset_meta", {}).get("pipeline_config", {})
+    return SimpleNamespace(
+        ACTION_MODE=exp_cfg.get("mode", bc_config.ACTION_MODE),
+        USE_ONE_HOT_GRID=bool(exp_cfg.get("use_one_hot_grid", bc_config.USE_ONE_HOT_GRID)),
+        WINDOW_SIZE=int(pipe.get("window_size", bc_config.WINDOW_SIZE)),
+        SCALING_METHOD=exp_cfg.get("scaling", bc_config.SCALING_METHOD),
+        USE_SPATIAL_FEATURES=bool(pipe.get("use_spatial_features", bc_config.USE_SPATIAL_FEATURES)),
+        MAX_SPEED=bc_config.MAX_SPEED,
+        SIMPLIFY_ACTIONS=bool(pipe.get("simplify_actions", bc_config.SIMPLIFY_ACTIONS)),
+    )
 
-    mode = ckpt["mode"]
+
+def load_policy_from_checkpoint(model_path, config_path):
+    ckpt = torch.load(model_path, map_location=DEVICE, weights_only=False)
+    cfg = {}
+    if config_path and Path(config_path).exists():
+        with open(config_path, "r") as f:
+            cfg = json.load(f)
+
+    mode = ckpt.get("mode", cfg.get("mode", bc_config.ACTION_MODE))
+    is_gaussian = bool(ckpt.get("is_gaussian", cfg.get("is_gaussian", bc_config.IS_GAUSSIAN)))
     scalar_dim = ckpt["scalar_dim"]
     grid_channels = ckpt["grid_channels"]
+    min_std = float(cfg.get("min_std", bc_config.MIN_STD))
+    max_std = float(cfg.get("max_std", bc_config.MAX_STD))
     kwargs = {
         "grid_channels": grid_channels,
         "scalar_dim": scalar_dim,
-        "cnn_channels": bc_config.CNN_CHANNELS,
-        "kernel_sizes": bc_config.KERNEL_SIZES,
-        "head_n_mlp_layers": bc_config.HEAD_N_MLP_LAYERS,
-        "head_mlp_hidden_size": bc_config.HEAD_MLP_HIDDEN_SIZE,
-        "scalar_n_mlp_layers": bc_config.SCALAR_N_MLP_LAYERS,
-        "scalar_mlp_hidden_size": bc_config.SCALAR_MLP_HIDDEN_SIZE,
-        "latent_dim": bc_config.LATENT_DIM,
-        "decoupled": bc_config.IS_DECOUPLED
+        "cnn_channels": cfg.get("cnn_channels", bc_config.CNN_CHANNELS),
+        "kernel_sizes": cfg.get("kernel_sizes", bc_config.KERNEL_SIZES),
+        "head_n_mlp_layers": cfg.get("head_n_mlp_layers", bc_config.HEAD_N_MLP_LAYERS),
+        "head_mlp_hidden_size": cfg.get("head_mlp_hidden_size", bc_config.HEAD_MLP_HIDDEN_SIZE),
+        "scalar_n_mlp_layers": cfg.get("scalar_n_mlp_layers", bc_config.SCALAR_N_MLP_LAYERS),
+        "scalar_mlp_hidden_size": cfg.get("scalar_mlp_hidden_size", bc_config.SCALAR_MLP_HIDDEN_SIZE),
+        "latent_dim": cfg.get("latent_dim", bc_config.LATENT_DIM),
+        "decoupled": bool(cfg.get("decoupled", bc_config.IS_DECOUPLED)),
     }
 
     if mode == "discrete":
@@ -336,11 +361,14 @@ def load_policy_from_checkpoint(model_path, config_path):
     else:
         policy = ImitationPolicy(
             mode="continuous",
-            is_gaussian=bc_config.IS_GAUSSIAN,
+            is_gaussian=is_gaussian,
+            log_std_min=math.log(min_std),
+            log_std_max=math.log(max_std),
             **kwargs
         ).to(DEVICE)
 
-    expected_channels = bc_config.WINDOW_SIZE * (5 if bc_config.USE_ONE_HOT_GRID else 3)
+    wrapper_cfg = build_wrapper_cfg_from_exp_config(cfg)
+    expected_channels = wrapper_cfg.WINDOW_SIZE * (5 if wrapper_cfg.USE_ONE_HOT_GRID else 3)
     assert expected_channels == grid_channels, \
         f"Grid channel mismatch! model={grid_channels}, expected={expected_channels}"
 
@@ -349,6 +377,7 @@ def load_policy_from_checkpoint(model_path, config_path):
 
     print("\nLoaded model:")
     print("  mode:", mode)
+    print("  is_gaussian:", is_gaussian)
     print("  grid_channels:", grid_channels)
     print("  scalar_dim:", scalar_dim)
     if mode == "discrete":
@@ -396,11 +425,13 @@ def main():
     print("Using config:", config_path)
 
     policy, cfg = load_policy_from_checkpoint(model_path, config_path)
+    ACTION_MODE = policy.mode
+    wrapper_cfg = build_wrapper_cfg_from_exp_config(cfg)
     norm_stats = cfg.get("dataset_meta", {}).get("normalization_stats", {})
     if not norm_stats:
         print("\n[WARN] No normalization stats found in config.json! Evaluation might fail or behave poorly.\n")
 
-    wrapper = CarlaObsWrapper(norm_stats=norm_stats, device=DEVICE, action_mode=ACTION_MODE)
+    wrapper = CarlaObsWrapper(norm_stats=norm_stats, device=DEVICE, action_mode=ACTION_MODE, cfg=wrapper_cfg)
 
     if args.out_dir:
         current_eval_dir = Path(args.out_dir)
