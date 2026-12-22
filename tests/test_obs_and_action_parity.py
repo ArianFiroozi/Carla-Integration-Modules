@@ -4,6 +4,7 @@ spatial distance extraction, action post-processing (frozen contracts + divergen
 and `imitation/build_dataset.py` pipeline helpers.
 """
 
+import json
 import random
 import numpy as np
 import pytest
@@ -84,12 +85,9 @@ class TestTrainEvalObservationParity:
         # Recompute expected scalars when dataset uses its stored obs_dist_* vs wrapper's live calc
         w_grid, w_scalars = wrapper.preprocess(obs)
 
-        if one_hot:
-            np.testing.assert_allclose(w_grid, ds_grid.numpy(), atol=1e-5)
-        else:
-            # Note: BaseDataset divides raw presence by maxv when one_hot=False, while ObsHistory does not
-            assert w_grid.shape == tuple(ds_grid.shape)
-            np.testing.assert_allclose(w_grid[1:], ds_grid.numpy()[1:], atol=1e-5)
+        # Strict parity across ALL channels including channel 0 when one_hot=False
+        assert w_grid.shape == tuple(ds_grid.shape)
+        np.testing.assert_allclose(w_grid, ds_grid.numpy(), atol=1e-5)
 
         # First 4 scalars must always match identically
         np.testing.assert_allclose(w_scalars[:4], ds_scalars.numpy()[:4], atol=1e-5)
@@ -122,18 +120,128 @@ class TestTrainEvalObservationParity:
         g, s = wrapper.preprocess(make_raw_obs())
         assert np.all(np.isfinite(g)) and np.all(np.isfinite(s))
 
-    def test_wrapper_preprocess_mutates_presence_in_place_and_map_action_respects_cfg(self, sample_norm_stats):
+    def test_wrapper_preprocess_preserves_caller_obs_and_map_action_respects_cfg(self, sample_norm_stats):
+        """
+        Strict contracts:
+          1. `CarlaObsWrapper.preprocess(obs)` must NOT mutate caller's `obs['presence']` in place
+             (mutating 9 -> 3 silently corrupted recorded DAgger / offline-RL demos).
+          2. `map_action_for_env()` must honor `REMOVE_REVERSE` and `REMOVE_NO_TURN` flags
+             independently when `SIMPLIFY_ACTIONS=True`.
+        """
         obs = make_raw_obs(presence=make_presence_grid(ego_val=9))
-        wrapper = CarlaObsWrapper(norm_stats=sample_norm_stats, device="cpu", cfg=make_bc_cfg(SIMPLIFY_ACTIONS=True))
+        wrapper = CarlaObsWrapper(
+            norm_stats=sample_norm_stats,
+            device="cpu",
+            cfg=make_bc_cfg(SIMPLIFY_ACTIONS=True, REMOVE_REVERSE=True, REMOVE_NO_TURN=True),
+        )
         wrapper.preprocess(obs)
-        # Documented side effect: CarlaObsWrapper.preprocess remaps ego 9 -> 3 in place
-        assert obs["presence"][12, 5] == 3
+        assert int(obs["presence"][12, 5]) == 9, (
+            "CarlaObsWrapper.preprocess() mutated caller obs['presence'] in place (9 -> 3)"
+        )
         assert wrapper.map_action_for_env((3, 2)) == [4, 3]
+
+        wrapper_keep_rev = CarlaObsWrapper(
+            norm_stats=sample_norm_stats,
+            device="cpu",
+            cfg=make_bc_cfg(SIMPLIFY_ACTIONS=True, REMOVE_REVERSE=False, REMOVE_NO_TURN=True),
+        )
+        assert wrapper_keep_rev.map_action_for_env((3, 2)) == [3, 3], (
+            "map_action_for_env remapped speed=3 even though REMOVE_REVERSE=False"
+        )
 
         wrapper_unsimplified = CarlaObsWrapper(
             norm_stats=sample_norm_stats, device="cpu", cfg=make_bc_cfg(SIMPLIFY_ACTIONS=False)
         )
         assert wrapper_unsimplified.map_action_for_env((3, 2)) == [3, 2]
+
+    def test_window_size_3_wrapper_matches_bc_dataset_continuous(self, tmp_path, sample_norm_stats):
+        cfg = make_bc_cfg(
+            SCALING_METHOD="z_score",
+            USE_ONE_HOT_GRID=True,
+            USE_SPATIAL_FEATURES=True,
+            WINDOW_SIZE=3,
+        )
+        # Build a 1-episode compiled dataset with WINDOW_SIZE=3 stacked grids directly
+        ds_path = tmp_path / "mini_w3.npz"
+        meta_path = ds_path.with_suffix(".meta.json")
+        meta_path.write_text(json.dumps({"normalization_stats": sample_norm_stats}), encoding="utf-8")
+
+        frames_p = [make_presence_grid(ego_val=3, npcs=[(14 + t, 5)], wall_cols=()) for t in range(3)]
+        frames_sx = [np.zeros((25, 11), dtype=np.float32) for _ in range(3)]
+        frames_sy = [np.zeros((25, 11), dtype=np.float32) for _ in range(3)]
+        for t in range(3):
+            frames_sx[t][14 + t, 5] = 4.0 + t
+
+        d_last = wrapper_spatial_dists(frames_p[2])
+        np.savez_compressed(
+            ds_path,
+            obs_presence=np.stack(frames_p, axis=0)[None, ...].astype(np.float32),
+            obs_speed_x=np.stack(frames_sx, axis=0)[None, ...].astype(np.float32),
+            obs_speed_y=np.stack(frames_sy, axis=0)[None, ...].astype(np.float32),
+            obs_lane_angle=np.array([[0.1]], dtype=np.float32),
+            obs_ego_in_lane_position_x=np.array([[0.2]], dtype=np.float32),
+            obs_ego_speed_x=np.array([[6.0]], dtype=np.float32),
+            obs_ego_speed_y=np.array([[0.0]], dtype=np.float32),
+            obs_dist_front=np.array([[d_last[0]]], dtype=np.float32),
+            obs_dist_back=np.array([[d_last[1]]], dtype=np.float32),
+            obs_dist_left=np.array([[d_last[2]]], dtype=np.float32),
+            obs_dist_right=np.array([[d_last[3]]], dtype=np.float32),
+            actions=np.array([[0.3, 0.0, 0.0]], dtype=np.float32),
+        )
+
+        ds = BCDatasetContinuous(str(ds_path), one_hot_presence=True, cfg=cfg)
+        wrapper = CarlaObsWrapper(norm_stats=sample_norm_stats, device="cpu", action_mode="continuous", cfg=cfg)
+        for t in range(3):
+            p_raw = frames_p[t].copy()
+            p_raw[p_raw == 3] = 9
+            w_grid, w_scalars = wrapper.preprocess(
+                make_raw_obs(
+                    presence=p_raw,
+                    speed_x=frames_sx[t],
+                    speed_y=frames_sy[t],
+                    lane_angle=0.1,
+                    lane_pos=0.2,
+                    ego_speed_x=6.0,
+                    ego_speed_y=0.0,
+                )
+            )
+
+        ds_grid, ds_scalars, _ = ds[0]
+        assert w_grid.shape == (15, 25, 11)
+        np.testing.assert_allclose(w_grid, ds_grid.numpy(), atol=1e-5)
+        np.testing.assert_allclose(w_scalars, ds_scalars.numpy(), atol=1e-5)
+
+    def test_fixed_scaling_preserves_nonzero_non_speed_scalars(self, sample_norm_stats):
+        """
+        Strict contract (per bc_config.py): SCALING_METHOD='fixed' divides speed features
+        by MAX_SPEED and leaves non-speed scalars unnormalized (not silently zeroed).
+        """
+        cfg = make_bc_cfg(SCALING_METHOD="fixed", MAX_SPEED=30.0, USE_SPATIAL_FEATURES=True)
+        wrapper = CarlaObsWrapper(norm_stats=sample_norm_stats, device="cpu", cfg=cfg)
+        _, scalars = wrapper.preprocess(
+            make_raw_obs(lane_angle=0.25, lane_pos=-0.4, ego_speed_x=6.0, ego_speed_y=0.3)
+        )
+        assert scalars[0] == pytest.approx(0.25, abs=1e-5), f"lane_angle was zeroed under fixed scaling: {scalars}"
+        assert scalars[1] == pytest.approx(-0.4, abs=1e-5), f"lane_pos was zeroed under fixed scaling: {scalars}"
+        assert scalars[2] == pytest.approx(6.0 / 30.0, abs=1e-5)
+        assert float(scalars[4]) >= 1.0, f"spatial dist_front was zeroed under fixed scaling: {scalars}"
+
+    def test_obs_history_recognizes_raw_ego_9_directly(self, sample_norm_stats):
+        """
+        Strict contract: `ObsHistory.get_grid()` must recognize both raw ego ID `9` and
+        remapped ego ID `3` on the ego one-hot channel (index 2).
+        """
+        cfg = make_bc_cfg(WINDOW_SIZE=1, USE_ONE_HOT_GRID=True)
+        hist = ObsHistory(window_size=1, one_hot=True, norm_stats=sample_norm_stats, cfg=cfg)
+        hist.update(
+            {
+                "presence": make_presence_grid(ego_val=9, npcs=[], wall_cols=()),
+                "speed_x": np.zeros((25, 11), dtype=np.float32),
+                "speed_y": np.zeros((25, 11), dtype=np.float32),
+            }
+        )
+        grid = hist.get_grid()
+        assert grid[2, 12, 5] == 1.0, "ObsHistory ego channel missed raw ego ID 9"
 
 
 @pytest.mark.unit
@@ -282,6 +390,14 @@ class TestActionProcessingParityContracts:
         assert summary["light_brake_f32_0_1"]["bc_target"] == pytest.approx([0.0, 0.1, 0.0], abs=1e-4)
         assert summary["startup_brake_noise"]["bc_target"][0] == pytest.approx(0.047, abs=1e-3)
 
+    def test_process_continuous_actions_batch_rejects_bad_shape(self):
+        from utils.action_processing import process_continuous_actions_batch
+
+        with pytest.raises(ValueError, match="Expected continuous actions"):
+            process_continuous_actions_batch(np.zeros((4, 2), dtype=np.float32))
+        empty = process_continuous_actions_batch(np.zeros((0, 3), dtype=np.float32))
+        assert empty.shape == (0, 3) and empty.dtype == np.float32
+
 
 @pytest.mark.integration
 class TestBuildDatasetPipeline:
@@ -387,3 +503,52 @@ class TestBuildDatasetPipeline:
         assert len(aug_next["next_obs_presence"]) == len(aug_obs["obs_presence"]), (
             "Pass B next_obs mirror length mismatch"
         )
+
+    def test_remap_presence_grid_preserves_already_remapped_ego_3(self):
+        """
+        Strict contract: `remap_presence_grid` must map BOTH raw ego (`9`) and already-remapped
+        ego (`3`, as present on frame 0 of existing DAgger interventions) to `3`, never erasing ego to `0`.
+        """
+        bd = _import_build_dataset_preserving_rng()
+        g_raw9 = make_presence_grid(ego_val=9, npcs=[(15, 5)], wall_cols=())
+        g_remapped3 = make_presence_grid(ego_val=3, npcs=[(15, 5)], wall_cols=())
+        batch = np.stack([g_remapped3, g_raw9], axis=0).astype(np.float32)
+
+        remapped = bd.remap_presence_grid({"obs_presence": batch.copy()}, verify=False)["obs_presence"]
+        assert remapped[0, 12, 5] == 3.0, "remap_presence_grid erased ego=3 to 0 on frame 0"
+        assert remapped[1, 12, 5] == 3.0
+
+    def test_build_dataset_mode_discrete_overrides_continuous_bc_config(self, tmp_path, monkeypatch):
+        """
+        Strict contract: running `build_dataset.run_pipeline(mode='discrete')` while
+        `bc_config.ACTION_MODE == 'continuous'` must allocate discrete (N, 2) int64 actions
+        and write to `DISCRETE_DATASET_PATH` without crashing.
+        """
+        bd = _import_build_dataset_preserving_rng()
+        demo_dir = tmp_path / "demos"
+        demo_dir.mkdir()
+        demo_path = write_synthetic_raw_demo(demo_dir / "ep0.npz", T=10, terminated_at_end=False)
+        # write_synthetic_raw_demo stores continuous (T, 3); replace with discrete (T, 2) int64 matching real demos
+        with np.load(demo_path) as z:
+            d = {k: z[k] for k in z.files}
+        d["actions"] = np.tile(np.array([[0, 3]], dtype=np.int64), (10, 1))
+        np.savez_compressed(demo_path, **d)
+
+        bc_out = tmp_path / "out_discrete.npz"
+        rl_out = tmp_path / "out_rl.npz"
+        monkeypatch.setattr(bd.bc_config, "ACTION_MODE", "continuous")
+        monkeypatch.setattr(bd.bc_config, "DISCRETE_DATASET_PATH", bc_out)
+        monkeypatch.setattr(bd, "DEMO_DIRS", [demo_dir])
+        monkeypatch.setattr(bd, "BC_OUT_PATH", tmp_path / "wrong_continuous_path.npz")
+        monkeypatch.setattr(bd, "RL_OUT_PATH", rl_out)
+        monkeypatch.setattr(bd, "WINDOW_SIZE", 1)
+        monkeypatch.setattr(bd, "FILTER_IDLE_FRAMES", False)
+        monkeypatch.setattr(bd, "MIRROR_DATASET", False)
+        monkeypatch.setattr(bd, "SIMPLIFY_ACTIONS", False)
+
+        bd.run_pipeline(mode="discrete", visualize=False)
+
+        assert bc_out.exists(), "run_pipeline(mode='discrete') did not write to DISCRETE_DATASET_PATH"
+        with np.load(bc_out) as out:
+            assert out["actions"].ndim == 2 and out["actions"].shape[1] == 2
+            assert np.issubdtype(out["actions"].dtype, np.integer)

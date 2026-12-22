@@ -648,6 +648,120 @@ class TestSACTrainingLoopAndResumeContracts:
             "(train_sac.py runs evaluate() on the shared env without resetting outer obs/episode state)"
         )
 
+    def test_sac_window_size_3_pushes_obs_history_once_per_step(self, tmp_path, monkeypatch):
+        """Regression test: train_sac must reuse preprocessed (grid, scalars) so ObsHistory pushes once/step."""
+        bc_ckpt, _ = _write_synthetic_bc_experiment(tmp_path)
+        monkeypatch.setattr(train_sac.bc_config, "WINDOW_SIZE", 3)
+        save_dir = _patch_tiny_sac_config(
+            monkeypatch,
+            tmp_path,
+            bc_ckpt,
+            GRID_CHANNELS=15,
+            LOAD_BC_WEIGHTS=False,
+            MAX_TRAIN_STEPS=4,
+            CHECKPOINT_INTERVAL=4,
+            EVAL_INTERVAL=100,
+        )
+
+        class _MovingNpcEnv(FakeTrainingEnv):
+            def _make_obs_for_step(self, step_num: int):
+                from tests.factories import make_presence_grid
+
+                return make_raw_obs(
+                    presence=make_presence_grid(ego_val=9, npcs=[(13 + step_num, 5)], wall_cols=()),
+                    ego_speed_x=5.0,
+                )
+
+            def reset(self, seed=None):
+                self.episode_id += 1
+                self.step_in_ep = 0
+                return self._make_obs_for_step(0), {}
+
+            def step(self, action):
+                self.step_in_ep += 1
+                info, _ = make_aligned_reward_pair(speed_ms=5.0)
+                return self._make_obs_for_step(self.step_in_ep), 1.0, False, False, info
+
+        train_sac.main(
+            argv=["--device", "cpu", "--vehicles", "0", "--max-steps", "20", "--seed", "7"],
+            env_factory=_MovingNpcEnv,
+        )
+        exp_dir = next(d for d in save_dir.iterdir() if d.is_dir())
+        buf = train_sac.load_full_checkpoint(exp_dir, device="cpu")["checkpoint_state"]["replay_buffer"]
+        # At transition t=3, grid_obs must hold frames (1, 2, 3) at NPC rows (14, 15, 16) — NOT duplicated!
+        g3 = buf.grid_obs[3]
+        assert g3[0, 14, 5] == 1.0 and g3[5, 15, 5] == 1.0 and g3[10, 16, 5] == 1.0
+
+    def test_sac_resume_resets_replay_buffer_device_from_cuda_to_cpu(self, tmp_path, monkeypatch):
+        """Regression test: resuming a CUDA-saved replay buffer on --device cpu must update buffer.device."""
+        bc_ckpt, _ = _write_synthetic_bc_experiment(tmp_path)
+        save_dir = _patch_tiny_sac_config(
+            monkeypatch,
+            tmp_path,
+            bc_ckpt,
+            MAX_TRAIN_STEPS=5,
+            CHECKPOINT_INTERVAL=5,
+            UPDATE_AFTER=1,
+            BATCH_SIZE=2,
+            EVAL_INTERVAL=100,
+        )
+        exp_dir = save_dir / "2026-01-06_00-00-00_CrossDev"
+        (exp_dir / "models").mkdir(parents=True)
+        (exp_dir / "tb").mkdir(parents=True)
+        agent = SACAgent(device="cpu", cfg=train_sac.cfg)
+        buf = make_populated_replay_buffer(n_online=6, device="cpu")
+        buf.device = "cuda"  # simulate checkpoint saved on a GPU host
+        train_sac.save_full_checkpoint(
+            exp_dir, step=3, agent=agent, replay_buffer=buf, optimizer_states={}, extra_info={"episode": 1}
+        )
+
+        train_sac.main(
+            argv=["--resume-dir", str(exp_dir), "--device", "cpu", "--vehicles", "0", "--max-steps", "10", "--seed", "7"],
+            env_factory=FakeTrainingEnv,
+        )
+        loaded = train_sac.load_full_checkpoint(exp_dir, device="cpu")
+        assert loaded is not None and loaded["checkpoint_state"]["step"] == 5
+        assert str(loaded["checkpoint_state"]["replay_buffer"].device) == "cpu"
+
+    def test_sac_online_loop_does_not_store_tick_failed_recovery_transition(self, tmp_path, monkeypatch):
+        """
+        Strict contract: when CarlaEnv.step() returns `info={'tick_failed_recovery': True}`
+        (with `next_obs` coming from a freshly reset spawn), `train_sac` must NOT store a
+        spliced `(pre_failure_obs, action, 0.0, new_spawn_obs, done=False)` transition.
+        """
+        bc_ckpt, _ = _write_synthetic_bc_experiment(tmp_path)
+        save_dir = _patch_tiny_sac_config(
+            monkeypatch,
+            tmp_path,
+            bc_ckpt,
+            MAX_TRAIN_STEPS=3,
+            CHECKPOINT_INTERVAL=3,
+            EVAL_INTERVAL=100,
+        )
+
+        state = {"triggered": False}
+
+        class _TickFailOnceEnv(FakeTrainingEnv):
+            def step(self, action):
+                if self.episode_id == 1 and self.step_in_ep == 1:
+                    state["triggered"] = True
+                    reset_obs, _ = self.reset()
+                    return reset_obs, 0.0, False, True, {"tick_failed_recovery": True}
+                return super().step(action)
+
+        train_sac.main(
+            argv=["--device", "cpu", "--vehicles", "0", "--max-steps", "10", "--seed", "7"],
+            env_factory=_TickFailOnceEnv,
+        )
+        assert state["triggered"] is True
+        exp_dir = next(d for d in save_dir.iterdir() if d.is_dir())
+        buf = train_sac.load_full_checkpoint(exp_dir, device="cpu")["checkpoint_state"]["replay_buffer"]
+        vx_diffs = np.abs(buf.scalar_obs[: buf.online_size, 2] - buf.next_scalar_obs[: buf.online_size, 2])
+        assert float(vx_diffs.max()) < 0.5, (
+            f"train_sac stored a spliced tick_failed_recovery transition across unrelated spawns: "
+            f"|vx_s - vx_s'| = {np.round(vx_diffs, 3).tolist()}"
+        )
+
 
 # ---------------------------------------------------------------------------
 # Group 3: AWAC Checkpointing, Resume & Online Loop Contracts
@@ -846,4 +960,102 @@ class TestAWACCheckpointingAndTrainingLoopContracts:
         assert dones == [0.0, 0.0, 0.0, 0.0, 1.0], (
             f"train_awac stored done=1.0 on max-steps timeout truncation (got {dones}); "
             "train_awac.py:355 sets `done = terminated or truncated` instead of `done = terminated`"
+        )
+
+    def test_awac_cleanup_preserves_last_complete_pair_and_save_survives_write_error(self, tmp_path, monkeypatch):
+        exp_dir = tmp_path / "awac_safe"
+        models_dir = exp_dir / "models"
+        models_dir.mkdir(parents=True)
+        agent = AWACAgent(device="cpu", cfg=make_awac_cfg())
+
+        train_awac.save_full_checkpoint(exp_dir, step=5000, agent=agent, extra_info={"tag": 5000})
+        agent.save(models_dir / "checkpoint_step_10000.pt")  # unpaired .pt after failed .pkl
+        train_awac.cleanup_old_checkpoints(exp_dir, keep=1)
+        loaded = train_awac.load_full_checkpoint(exp_dir, device="cpu")
+        assert loaded is not None and loaded["checkpoint_state"]["step"] == 5000
+
+        monkeypatch.setattr(pickle, "dump", lambda *a, **kw: (_ for _ in ()).throw(OSError(28, "No space")))
+        mp, sp = train_awac.save_full_checkpoint(exp_dir, step=15000, agent=agent)
+        assert mp is not None and mp.exists() and sp is None
+        assert not (models_dir / "checkpoint_state_15000.pkl.tmp").exists()
+
+    def test_awac_mid_episode_eval_isolation_and_resume_latest_cross_device(self, tmp_path, monkeypatch):
+        bc_ckpt, _ = _write_synthetic_bc_experiment(tmp_path)
+        save_dir = _patch_tiny_awac_config(
+            monkeypatch,
+            tmp_path,
+            bc_ckpt,
+            MAX_TRAIN_STEPS=5,
+            EVAL_INTERVAL=3,
+            EVAL_EPISODES=1,
+            CHECKPOINT_INTERVAL=5,
+            SAVE_BUFFER_EVERY=1,
+            UPDATE_AFTER=100,
+        )
+
+        def _env_factory(*args, **kwargs):
+            return FakeTrainingEnv(
+                *args,
+                episode_outcomes={1: (20, False, False), 2: (2, True, False), 3: (20, False, False)},
+                episode_speeds={1: 1.0, 2: 11.0, 3: 21.0},
+                **kwargs,
+            )
+
+        train_awac.main(argv=["--device", "cpu", "--max-steps", "20", "--seed", "7"], env_factory=_env_factory)
+        run_dir = next(d for d in save_dir.iterdir() if d.is_dir())
+        buf = train_awac.load_full_checkpoint(run_dir, device="cpu")["checkpoint_state"]["replay_buffer"]
+        vx_diffs = np.abs(buf.scalar_obs[:5, 2] - buf.next_scalar_obs[:5, 2])
+        assert float(vx_diffs.max()) < 0.5
+
+        # Simulate GPU-saved buffer and resume with --resume (without --resume-dir) on CPU
+        buf.device = "cuda"
+        agent = AWACAgent(device="cpu", cfg=train_awac.cfg)
+        train_awac.save_full_checkpoint(
+            run_dir, step=5, agent=agent, replay_buffer=buf, optimizer_states={}, extra_info={"episode": 2}
+        )
+        monkeypatch.setattr(train_awac.cfg, "MAX_TRAIN_STEPS", 7)
+        monkeypatch.setattr(train_awac.cfg, "CHECKPOINT_INTERVAL", 7)
+        monkeypatch.setattr(train_awac.cfg, "EVAL_INTERVAL", 100)
+        monkeypatch.setattr(train_awac.cfg, "UPDATE_AFTER", 1)
+
+        train_awac.main(argv=["--resume", "--device", "cpu", "--max-steps", "20", "--seed", "7"], env_factory=FakeTrainingEnv)
+        assert [d for d in save_dir.iterdir() if d.is_dir()] == [run_dir]
+        loaded2 = train_awac.load_full_checkpoint(run_dir, device="cpu")
+        assert loaded2 is not None and loaded2["checkpoint_state"]["step"] == 7
+        assert str(loaded2["checkpoint_state"]["replay_buffer"].device) == "cpu"
+
+    def test_awac_online_loop_does_not_store_tick_failed_recovery_transition(self, tmp_path, monkeypatch):
+        """
+        Strict contract: `train_awac` must skip storing `info={'tick_failed_recovery': True}`
+        transitions so unrelated spawns are never spliced in the replay buffer.
+        """
+        bc_ckpt, _ = _write_synthetic_bc_experiment(tmp_path)
+        save_dir = _patch_tiny_awac_config(
+            monkeypatch,
+            tmp_path,
+            bc_ckpt,
+            MAX_TRAIN_STEPS=3,
+            CHECKPOINT_INTERVAL=3,
+            SAVE_BUFFER_EVERY=1,
+            EVAL_INTERVAL=100,
+        )
+
+        state = {"triggered": False}
+
+        class _TickFailOnceEnv(FakeTrainingEnv):
+            def step(self, action):
+                if self.episode_id == 1 and self.step_in_ep == 1:
+                    state["triggered"] = True
+                    reset_obs, _ = self.reset()
+                    return reset_obs, 0.0, False, True, {"tick_failed_recovery": True}
+                return super().step(action)
+
+        train_awac.main(argv=["--device", "cpu", "--max-steps", "10", "--seed", "7"], env_factory=_TickFailOnceEnv)
+        assert state["triggered"] is True
+        exp_dir = next(d for d in save_dir.iterdir() if d.is_dir())
+        buf = train_awac.load_full_checkpoint(exp_dir, device="cpu")["checkpoint_state"]["replay_buffer"]
+        vx_diffs = np.abs(buf.scalar_obs[: buf.online_size, 2] - buf.next_scalar_obs[: buf.online_size, 2])
+        assert float(vx_diffs.max()) < 0.5, (
+            f"train_awac stored a spliced tick_failed_recovery transition across unrelated spawns: "
+            f"|vx_s - vx_s'| = {np.round(vx_diffs, 3).tolist()}"
         )

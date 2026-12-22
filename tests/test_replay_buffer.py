@@ -112,6 +112,25 @@ class TestOfflineReplayLoadingContracts:
         assert buf.expert_size > 0
         assert len(buf.exp_actions) == len(buf.exp_rewards) == len(buf.exp_dones) == buf.expert_size
 
+    def test_load_offline_dataset_warns_loudly_on_legacy_missing_next_obs(self, tmp_path, capsys):
+        """Regression test: missing `next_obs_*` must emit both stdout banner and UserWarning."""
+        ds_path = write_synthetic_rl_dataset(tmp_path / "with_next.npz", episodes=1, steps_per_ep=5)
+        legacy_path = tmp_path / "legacy_no_next.npz"
+        with np.load(ds_path) as z:
+            legacy_dict = {k: z[k] for k in z.files if not k.startswith("next_")}
+        np.savez_compressed(legacy_path, **legacy_dict)
+        meta_src = ds_path.with_suffix(".meta.json")
+        if meta_src.exists():
+            legacy_path.with_suffix(".meta.json").write_text(meta_src.read_text(encoding="utf-8"), encoding="utf-8")
+
+        buf = SACReplayBuffer(capacity=10, device="cpu")
+        with pytest.warns(UserWarning, match="LEGACY FALLBACK ENTERED"):
+            buf.load_offline_dataset(str(legacy_path), dataset_cfg=make_bc_cfg())
+
+        captured = capsys.readouterr()
+        assert "LEGACY FALLBACK ENTERED" in captured.out
+        assert buf.expert_size == 5
+
 
 @pytest.mark.dataset
 class TestRealDatasetAudit:

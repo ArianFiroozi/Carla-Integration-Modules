@@ -391,6 +391,36 @@ class TestIQLAgentAndBufferContracts:
             f"(loaded {n}/12 transitions, done_count={n_dones}, min_reward={min_r:.2f}; expected done_count=1, min_reward=-10.0)"
         )
 
+    def test_iql_critic_target_frozen_eval_and_populate_buffer_validation(self, tmp_path):
+        """Regression tests for IQLAgent.critic_target eval/freeze and populate_buffer edge cases."""
+        agent = IQLAgent(device="cpu", cfg=make_iql_cfg())
+        assert agent.critic_target.training is False
+        assert all(not p.requires_grad for p in agent.critic_target.parameters())
+
+        wrapper = CarlaObsWrapper(
+            norm_stats=make_sample_norm_stats(), device="cpu", action_mode="continuous", cfg=make_bc_train_cfg()
+        )
+
+        # Reject discrete (T, 2) int64 actions with an explicit ValueError
+        disc_dir = tmp_path / "disc"
+        disc_dir.mkdir()
+        write_synthetic_continuous_offline_demo(disc_dir / "bad.npz", T=5, terminated_at_end=False)
+        with np.load(disc_dir / "bad.npz") as z:
+            d = {k: z[k] for k in z.files}
+        d["actions"] = np.zeros((5, 2), dtype=np.int64)
+        np.savez_compressed(disc_dir / "bad.npz", **d)
+        with pytest.raises(ValueError, match="Incompatible actions"):
+            populate_buffer(SACReplayBuffer(capacity=20, device="cpu"), wrapper, str(disc_dir))
+
+        # Handle T=1 terminal crash cleanly
+        t1_dir = tmp_path / "t1_crash"
+        t1_dir.mkdir()
+        write_synthetic_continuous_offline_demo(t1_dir / "ep1.npz", T=1, terminated_at_end=True, terminal_reward=-10.0)
+        buf_t1 = SACReplayBuffer(capacity=20, device="cpu")
+        populate_buffer(buf_t1, wrapper, str(t1_dir))
+        assert len(buf_t1) == 1
+        assert float(buf_t1.dones[0, 0]) == 1.0 and float(buf_t1.rewards[0, 0]) == pytest.approx(-10.0)
+
 
 @pytest.mark.dataset
 class TestIQLDatasetContracts:
@@ -511,6 +541,85 @@ class TestImitationControllerOffline:
             assert 0.0 <= rand_a[0] <= 1.0
             assert 0.0 <= rand_a[1] <= 1.0
             assert -1.0 <= rand_a[2] <= 1.0
+
+    def test_imitation_controller_loads_gaussian_custom_arch_and_saves_clean_episodes(self, tmp_path):
+        """
+        Strict contracts for `ImitationController`:
+          1. Must read architecture (`cnn_channels`, `latent_dim`, `decoupled`) and `is_gaussian`
+             from the BC checkpoint + `config.json` rather than hardcoding `is_gaussian=False` and `bc_config`.
+          2. Must preserve raw ego ID `9` in saved `obs_presence` (no in-place mutation to `3`)
+             and write `"dones"` (matching the repo's `.npz` schema).
+        """
+        exp_dir = tmp_path / "gauss_bc_exp"
+        (exp_dir / "models").mkdir(parents=True)
+        policy = ImitationPolicy(
+            mode="continuous",
+            is_gaussian=True,
+            decoupled=True,
+            grid_channels=5,
+            scalar_dim=8,
+            cnn_channels=[8, 16],
+            kernel_sizes=[3, 3],
+            head_n_mlp_layers=2,
+            head_mlp_hidden_size=16,
+            scalar_n_mlp_layers=1,
+            scalar_mlp_hidden_size=12,
+            latent_dim=28,
+        )
+        ckpt_path = exp_dir / "models" / "best_model.pt"
+        torch.save(
+            {
+                "mode": "continuous",
+                "is_gaussian": True,
+                "grid_channels": 5,
+                "scalar_dim": 8,
+                "model_state_dict": policy.state_dict(),
+            },
+            ckpt_path,
+        )
+        (exp_dir / "config.json").write_text(
+            json.dumps(
+                {
+                    "mode": "continuous",
+                    "is_gaussian": True,
+                    "decoupled": True,
+                    "cnn_channels": [8, 16],
+                    "kernel_sizes": [3, 3],
+                    "head_n_mlp_layers": 2,
+                    "head_mlp_hidden_size": 16,
+                    "scalar_n_mlp_layers": 1,
+                    "scalar_mlp_hidden_size": 12,
+                    "latent_dim": 28,
+                    "dataset_meta": {"normalization_stats": make_sample_norm_stats()},
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        class _TinyEnv:
+            def __init__(self):
+                self.t = 0
+
+            def reset(self):
+                self.t = 0
+                return make_raw_obs(), {}
+
+            def step(self, action):
+                self.t += 1
+                return make_raw_obs(), 1.0, self.t >= 2, False, {}
+
+        rec_dir = tmp_path / "recorded"
+        ctrl = ImitationController(
+            env=_TinyEnv(), model_path=str(ckpt_path), record_dir=str(rec_dir), max_steps=5, epsilon=0.0, device="cpu"
+        )
+        ctrl.run(episodes=1)
+        saved = list(rec_dir.glob("*.npz"))
+        assert len(saved) == 1
+        with np.load(saved[0]) as z:
+            assert "dones" in z.files, f"Expected 'dones' key in saved offline demo, got {z.files}"
+            assert int(z["obs_presence"][0, 12, 5]) == 9, (
+                f"ImitationController mutated saved obs_presence ego from 9 to {z['obs_presence'][0, 12, 5]}"
+            )
 
 
 @pytest.mark.unit
@@ -657,6 +766,92 @@ class TestEnsembleDAggerOffline:
             a_dagger = dagger.models[0](grid, scalars).cpu().numpy()
         a_sac = sac_agent.select_action(grid, scalars, evaluate=True)
         np.testing.assert_allclose(a_sac, a_dagger, atol=1e-6)
+
+    def test_ensemble_dagger_resets_after_intervention_crash_and_records_clean_controls(self, tmp_path, monkeypatch):
+        """
+        Strict contracts for `EnsembleDAgger.run_live_dagger()` / `human_intervention()`:
+          1. If an episode terminates during `human_intervention()`, `run_live_dagger()` must
+             reset `env` before continuing (never stepping a dead episode).
+          2. Frame 0 saved by `human_intervention()` must retain raw ego ID `9` (not mutated to `3`).
+          3. Saved controls at step `t` must record the post-step applied control (zero 1-step lag).
+        """
+        from imitation import train_interactive_dagger as dag_mod
+
+        class _FakeControl:
+            def __init__(self, throttle=0.0, brake=0.0, steer=0.0, reverse=False):
+                self.throttle = throttle
+                self.brake = brake
+                self.steer = steer
+                self.reverse = reverse
+
+        class _FakeEgo:
+            def __init__(self):
+                self._ctrl = _FakeControl()
+
+            def get_control(self):
+                return self._ctrl
+
+        class _FakeDAggerEnv:
+            def __init__(self):
+                self.reset_calls = 0
+                self.stepped_after_terminal = False
+                self._terminated = False
+                self.ego_vehicle = _FakeEgo()
+
+            def reset(self):
+                self.reset_calls += 1
+                self._terminated = False
+                self.ego_vehicle._ctrl = _FakeControl(0.0, 0.0, 0.0, False)
+                return make_raw_obs(throttle=0.0, brake=0.0, steer=0.0), {}
+
+            def step(self, action, action_mode=None):
+                if self._terminated:
+                    self.stepped_after_terminal = True
+                # Human takeover applies distinct post-step control and crashes on step 1
+                if action_mode == "discrete":
+                    self.ego_vehicle._ctrl = _FakeControl(0.45, 0.0, -0.35, False)
+                    self._terminated = True
+                    return make_raw_obs(throttle=0.45, brake=0.0, steer=-0.35), -10.0, True, False, {}
+                return make_raw_obs(), 1.0, False, False, {}
+
+        cfg = make_bc_train_cfg()
+        wrapper = CarlaObsWrapper(norm_stats=make_sample_norm_stats(), device="cpu", action_mode="continuous", cfg=cfg)
+        env = _FakeDAggerEnv()
+        out_dir = tmp_path / "intv_live"
+        dagger = EnsembleDAgger(
+            env=env,
+            wrapper=wrapper,
+            device="cpu",
+            grid_channels=5,
+            scalar_dim=8,
+            cfg=cfg,
+            ensemble_size=2,
+            data_dir=out_dir,
+            seed=42,
+            key_pressed_fn=lambda k: k in ("up", "left"),
+            key_wait_fn=lambda _k: None,
+            sleep_fn=lambda _s: None,
+        )
+        monkeypatch.setattr(dagger, "_update_spectator", lambda: None)
+        monkeypatch.setattr(dag_mod, "UNCERTAINTY_THRESHOLD", -1.0)  # trigger intervention on step 0
+
+        dagger.run_live_dagger(max_steps=2)
+
+        assert env.stepped_after_terminal is False, (
+            "run_live_dagger continued stepping a terminated episode after human_intervention crashed"
+        )
+        assert env.reset_calls >= 2, (
+            f"Expected env.reset() after intervention termination (got {env.reset_calls} resets)"
+        )
+        saved = list(out_dir.glob("intervention_*.npz"))
+        assert len(saved) == 1
+        with np.load(saved[0]) as z:
+            assert int(z["obs_presence"][0, 12, 5]) == 9, (
+                f"DAgger frame 0 saved mutated ego={z['obs_presence'][0, 12, 5]} instead of 9"
+            )
+            assert float(z["obs_steering_angle"][0, 0]) == pytest.approx(-0.35, abs=1e-5), (
+                f"DAgger human_intervention saved lagged pre-step steer {z['obs_steering_angle'][0, 0]} instead of -0.35"
+            )
 
 
 # ==============================================================================

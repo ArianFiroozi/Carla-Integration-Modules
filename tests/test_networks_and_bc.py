@@ -3,7 +3,9 @@ Unit and integration tests for `networks/`, `agents/bc/imitation_policy.py`,
 and `imitation/train_bc.py` (continuous deterministic, Gaussian BC, and discrete BC).
 """
 
+import json
 import math
+from pathlib import Path
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -509,3 +511,206 @@ class TestContinuousBCLearningSignal:
             f"BC MSE did not decrease sufficiently: init={init_metrics['mse']:.5f}, final={final_metrics['mse']:.5f}"
         )
         assert final_metrics["mae"] < 0.15, f"BC final MAE too high: {final_metrics['mae']:.4f}"
+
+
+@pytest.mark.integration
+class TestBCTrainingCLIAndEvalRegressions:
+    def _write_tiny_bc_npz(self, path: Path, mode: str = "continuous", n: int = 16) -> Path:
+        from tests.factories import make_presence_grid, make_sample_norm_stats
+
+        pres = np.stack([make_presence_grid(ego_val=3, npcs=[(15, 5)], wall_cols=()) for _ in range(n)], axis=0)[:, None]
+        zeros_g = np.zeros_like(pres, dtype=np.float32)
+        base = dict(
+            obs_presence=pres.astype(np.float32),
+            obs_speed_x=zeros_g,
+            obs_speed_y=zeros_g,
+            obs_lane_angle=np.zeros((n, 1), dtype=np.float32),
+            obs_ego_in_lane_position_x=np.zeros((n, 1), dtype=np.float32),
+            obs_ego_speed_x=np.full((n, 1), 6.0, dtype=np.float32),
+            obs_ego_speed_y=np.zeros((n, 1), dtype=np.float32),
+            obs_dist_front=np.full((n, 1), 3.0, dtype=np.float32),
+            obs_dist_back=np.full((n, 1), 12.0, dtype=np.float32),
+            obs_dist_left=np.full((n, 1), 5.0, dtype=np.float32),
+            obs_dist_right=np.full((n, 1), 5.0, dtype=np.float32),
+        )
+        if mode == "discrete":
+            actions = np.stack(
+                [np.arange(n, dtype=np.int64) % 4, np.arange(n, dtype=np.int64) % 3],
+                axis=1,
+            )
+            base["actions"] = actions
+        else:
+            steer = np.linspace(-0.4, 0.4, n, dtype=np.float32)
+            base["actions"] = np.column_stack(
+                [np.full(n, 0.35, dtype=np.float32), np.zeros(n, dtype=np.float32), steer]
+            )
+        np.savez_compressed(path, **base)
+        meta = {
+            "pipeline_config": {
+                "mode": mode,
+                "window_size": 1,
+                "use_spatial_features": True,
+                "simplify_actions": False,
+            },
+            "normalization_stats": make_sample_norm_stats(),
+        }
+        path.with_suffix(".meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        return path
+
+    def _patch_tiny_bc_config(self, monkeypatch, exp_root: Path, ds_path: Path, **overrides):
+        from imitation import train_bc
+
+        defaults = dict(
+            BC_EXPERIMENT_FOLDER=exp_root,
+            CONTINUOUS_DATASET_PATH=ds_path,
+            DISCRETE_DATASET_PATH=ds_path,
+            CNN_CHANNELS=[8, 16],
+            KERNEL_SIZES=[3, 3],
+            SCALAR_N_MLP_LAYERS=1,
+            SCALAR_MLP_HIDDEN_SIZE=16,
+            HEAD_N_MLP_LAYERS=2,
+            HEAD_MLP_HIDDEN_SIZE=16,
+            LATENT_DIM=24,
+            IS_DECOUPLED=False,
+            IS_GAUSSIAN=False,
+            USE_ONE_HOT_GRID=True,
+            USE_SPATIAL_FEATURES=True,
+            USE_CONTINUOUS_UNDERSAMPLING=False,
+            USE_WEIGHTED_LOSS=False,
+            WEIGHTED_SAMPLING="none",
+            MIN_STD=0.05,
+            MAX_STD=0.5,
+            DEVICE="cpu",
+        )
+        defaults.update(overrides)
+        for k, v in defaults.items():
+            monkeypatch.setattr(train_bc.bc_config, k, v, raising=False)
+
+    def test_train_bc_cli_is_gaussian_flag_honored_when_config_false(self, tmp_path, monkeypatch):
+        from imitation import train_bc
+
+        exp_root = tmp_path / "bc_exps"
+        ds_path = self._write_tiny_bc_npz(tmp_path / "cont.npz", mode="continuous", n=16)
+        self._patch_tiny_bc_config(monkeypatch, exp_root, ds_path, IS_GAUSSIAN=False)
+
+        train_bc.main(
+            argv=["--mode", "continuous", "--is_gaussian", "--epochs", "1", "--batch", "4", "--device", "cpu"]
+        )
+
+        run_dir = next(exp_root.iterdir())
+        cfg_json = json.loads((run_dir / "config.json").read_text(encoding="utf-8"))
+        ckpt = torch.load(run_dir / "models" / "best_model.pt", map_location="cpu", weights_only=False)
+        assert cfg_json["is_gaussian"] is True
+        assert ckpt["is_gaussian"] is True
+        assert any("log_std" in k for k in ckpt["model_state_dict"].keys())
+
+    def test_train_bc_cli_weighted_sampling_with_undersampling_stays_aligned(self, tmp_path, monkeypatch):
+        from imitation import train_bc
+
+        exp_root = tmp_path / "bc_under"
+        ds_path = self._write_tiny_bc_npz(tmp_path / "cont_u.npz", mode="continuous", n=24)
+        self._patch_tiny_bc_config(
+            monkeypatch,
+            exp_root,
+            ds_path,
+            WEIGHTED_SAMPLING="handmade",
+            USE_CONTINUOUS_UNDERSAMPLING=True,
+            UNDERSAMPLING_THRESHOLD=0.25,
+            UNDERSAMPLING_PROBABILITY=0.5,
+        )
+
+        train_bc.main(argv=["--mode", "continuous", "--epochs", "1", "--batch", "4", "--device", "cpu"])
+        run_dir = next(exp_root.iterdir())
+        assert (run_dir / "models" / "best_model.pt").exists()
+
+    def test_train_bc_cli_discrete_mode_completes_without_is_variance_ok_error(self, tmp_path, monkeypatch):
+        from imitation import train_bc
+
+        exp_root = tmp_path / "bc_disc"
+        ds_path = self._write_tiny_bc_npz(tmp_path / "disc.npz", mode="discrete", n=16)
+        self._patch_tiny_bc_config(monkeypatch, exp_root, ds_path)
+
+        train_bc.main(argv=["--mode", "discrete", "--epochs", "1", "--batch", "4", "--device", "cpu"])
+        run_dir = next(exp_root.iterdir())
+        ckpt = torch.load(run_dir / "models" / "best_model.pt", map_location="cpu", weights_only=False)
+        assert ckpt["mode"] == "discrete"
+        assert ckpt["is_gaussian"] is False
+
+    def test_evaluate_imitation_loads_checkpoint_arch_gaussian_and_logs_exp_std(self, tmp_path, monkeypatch):
+        from imitation import evaluate_imitation
+        from tests.factories import make_raw_obs, make_sample_norm_stats
+        from utils.obs_wrapper import CarlaObsWrapper
+
+        exp_dir = tmp_path / "custom_gauss_bc"
+        (exp_dir / "models").mkdir(parents=True)
+        from config import general_config
+
+        policy = ImitationPolicy(
+            mode="continuous",
+            is_gaussian=True,
+            decoupled=True,
+            grid_channels=15,
+            scalar_dim=8,
+            cnn_channels=[12, 24],
+            kernel_sizes=[3, 3],
+            head_n_mlp_layers=2,
+            head_mlp_hidden_size=24,
+            scalar_n_mlp_layers=1,
+            scalar_mlp_hidden_size=16,
+            latent_dim=40,
+            log_std_min=math.log(0.05),
+            log_std_max=math.log(0.4),
+        )
+        ckpt_path = exp_dir / "models" / "best_model.pt"
+        torch.save(
+            {
+                "mode": "continuous",
+                "is_gaussian": True,
+                "grid_channels": 15,
+                "scalar_dim": 8,
+                "model_state_dict": policy.state_dict(),
+            },
+            ckpt_path,
+        )
+        cfg_json = {
+            "mode": "continuous",
+            "is_gaussian": True,
+            "decoupled": True,
+            "cnn_channels": [12, 24],
+            "kernel_sizes": [3, 3],
+            "head_n_mlp_layers": 2,
+            "head_mlp_hidden_size": 24,
+            "scalar_n_mlp_layers": 1,
+            "scalar_mlp_hidden_size": 16,
+            "latent_dim": 40,
+            "min_std": 0.05,
+            "max_std": 0.4,
+            "use_one_hot_grid": True,
+            "scaling": "z_score",
+            "dataset_meta": {
+                "pipeline_config": {"window_size": 3, "use_spatial_features": True, "simplify_actions": False},
+                "normalization_stats": make_sample_norm_stats(),
+            },
+        }
+        cfg_path = exp_dir / "config.json"
+        cfg_path.write_text(json.dumps(cfg_json), encoding="utf-8")
+
+        monkeypatch.setattr(evaluate_imitation, "DEVICE", "cpu")
+        monkeypatch.setattr(evaluate_imitation, "ACTION_MODE", "continuous")
+        loaded_policy, loaded_cfg = evaluate_imitation.load_policy_from_checkpoint(ckpt_path, cfg_path)
+        assert loaded_policy.is_gaussian is True
+        assert loaded_policy.actor.decoupled is True
+
+        wrapper_cfg = evaluate_imitation.build_wrapper_cfg_from_exp_config(loaded_cfg)
+        assert wrapper_cfg.WINDOW_SIZE == 3
+        wrapper = CarlaObsWrapper(
+            norm_stats=make_sample_norm_stats(), device="cpu", action_mode="continuous", cfg=wrapper_cfg
+        )
+        action, _, uncertainty = evaluate_imitation.predict_action(loaded_policy, make_raw_obs(), wrapper)
+        assert action.shape == (3,)
+        assert 0.0 <= action[0] <= 1.0 and 0.0 <= action[1] <= 1.0 and -1.0 <= action[2] <= 1.0
+        assert uncertainty is not None and np.all(uncertainty > 0.0)
+        expected_std = math.exp(
+            min(max(general_config.LOG_STD_INIT_BIAS, math.log(0.05)), math.log(0.4))
+        )
+        np.testing.assert_allclose(uncertainty, np.full(3, expected_std, dtype=np.float32), atol=1e-4)

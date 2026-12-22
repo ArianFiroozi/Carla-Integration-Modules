@@ -247,3 +247,100 @@ class TestOnlineOfflineParityAndProximity:
         assert gap_left == pytest.approx(gap_right), (
             f"Asymmetric lead corridor around ego col 5: col 4 -> {gap_left}m vs col 6 -> {gap_right}m"
         )
+
+    def test_lead_gap_4d_stacked_presence_uses_newest_frame_numpy_and_torch(self):
+        # Window of 3 frames: oldest has NPC at row 14 (4m), middle clear, newest has NPC at row 17 (10m)
+        f0 = make_presence_grid(ego_val=3, npcs=[(14, 5)], wall_cols=())
+        f1 = make_presence_grid(ego_val=3, npcs=(), wall_cols=())
+        f2 = make_presence_grid(ego_val=3, npcs=[(17, 5)], wall_cols=())
+        stacked_np = np.stack([np.stack([f0, f1, f2], axis=0), np.stack([f2, f1, f0], axis=0)], axis=0)
+        stacked_pt = torch.tensor(stacked_np, dtype=torch.float32)
+
+        gaps_np = _lead_gap_from_presence(stacked_np, is_tensor=False)
+        gaps_pt = _lead_gap_from_presence(stacked_pt, is_tensor=True)
+        np.testing.assert_allclose(gaps_np, np.array([10.0, 4.0], dtype=np.float32), atol=1e-5)
+        np.testing.assert_allclose(gaps_pt.numpy(), np.array([10.0, 4.0], dtype=np.float32), atol=1e-5)
+
+    def test_info_mode_falls_back_to_obs_presence_when_lead_gap_m_absent(self, default_reward_cfg):
+        grid = make_presence_grid(ego_val=3, npcs=[(14, 5)], wall_cols=())
+        info, _ = make_aligned_reward_pair(speed_ms=6.0, lead_gap_m=999.0, presence=grid)
+        info.pop("lead_gap_m")
+        info["obs_presence"] = grid
+        _, m = compile_reward(info, default_reward_cfg, mode="info", is_tensor=False)
+        assert m["lead_gap_m"] == pytest.approx(4.0)
+        assert m["penalty_proximity"] < 0.0
+
+    def test_obs_mode_reversing_and_lateral_slip_progress_matches_info_mode(self, default_reward_cfg):
+        """
+        Strict contract: `mode='obs'` must project signed velocity onto the road forward vector
+        (`vx * cos(lane_angle) - vy * sin(lane_angle)`), not unsigned `sqrt(vx^2 + vy^2) * cos(lane_angle)`.
+        Reversing (-6 m/s) or sliding purely sideways (vx=0, vy=6) must yield 0 progress reward.
+        """
+        # 1. Reversing straight along lane (vx = -6.0, vy = 0.0, lane_angle = 0.0)
+        info_rev, obs_rev = make_aligned_reward_pair(speed_ms=6.0, is_reversing=True)
+        _, m_info_rev = compile_reward(info_rev, default_reward_cfg, mode="info", is_tensor=False)
+        _, m_obs_rev = compile_reward(obs_rev, default_reward_cfg, mode="obs", is_tensor=False)
+        assert m_info_rev["reward_progress"] == pytest.approx(0.0)
+        assert m_obs_rev["reward_progress"] == pytest.approx(0.0, abs=1e-5), (
+            f"mode='obs' awarded +{m_obs_rev['reward_progress']:.3f} forward progress while reversing at -6 m/s"
+        )
+
+        # 2. Pure sideways slip along road normal (lane_angle = 0, vx_local = 0, vy_local = 6.0)
+        obs_slip = dict(obs_rev)
+        obs_slip["obs_ego_speed_x"] = 0.0
+        obs_slip["obs_ego_speed_y"] = 6.0
+        obs_slip["obs_lane_angle"] = 0.0
+        obs_slip["obs_reverse"] = 0.0
+        _, m_obs_slip = compile_reward(obs_slip, default_reward_cfg, mode="obs", is_tensor=False)
+        assert m_obs_slip["reward_progress"] == pytest.approx(0.0, abs=1e-5), (
+            f"mode='obs' awarded +{m_obs_slip['reward_progress']:.3f} forward progress for pure sideways slip"
+        )
+
+    def test_obs_mode_reversing_penalty_uses_backward_velocity_like_info_mode(self, default_reward_cfg):
+        """
+        Strict contract: `mode='obs'` rolling-backward penalty must match `mode='info'`'s
+        kinematic condition (`obs_ego_speed_x < -0.5`) rather than the `obs_reverse` gear flag.
+        """
+        # Rolling backward in forward gear (vx = -1.0, obs_reverse = 0.0) -> must incur rolling penalty
+        info_roll, obs_roll = make_aligned_reward_pair(speed_ms=1.0, is_reversing=True)
+        obs_roll["obs_reverse"] = 0.0
+        _, m_info = compile_reward(info_roll, default_reward_cfg, mode="info", is_tensor=False)
+        _, m_obs = compile_reward(obs_roll, default_reward_cfg, mode="obs", is_tensor=False)
+        assert m_info["penalty_rolling"] == pytest.approx(default_reward_cfg.PENALTY_ROLLING_BACKWARD)
+        assert m_obs["penalty_rolling"] == pytest.approx(default_reward_cfg.PENALTY_ROLLING_BACKWARD), (
+            f"mode='obs' missed rolling-backward penalty in forward gear (got {m_obs['penalty_rolling']})"
+        )
+
+        # Reverse gear engaged at standstill (vx = 0.0, obs_reverse = 1.0) -> must NOT incur rolling penalty
+        _, obs_still = make_aligned_reward_pair(speed_ms=0.0, is_reversing=False)
+        obs_still["obs_reverse"] = 1.0
+        _, m_obs_still = compile_reward(obs_still, default_reward_cfg, mode="obs", is_tensor=False)
+        assert m_obs_still["penalty_rolling"] == pytest.approx(0.0), (
+            f"mode='obs' charged rolling penalty at standstill in reverse gear (got {m_obs_still['penalty_rolling']})"
+        )
+
+    def test_obs_mode_float32_brake_tap_0_1_parity_between_numpy_and_tensor(self, default_reward_cfg):
+        """
+        Strict contract: `np.float32(0.1)` (saved from CARLA's `BRAKE_TAP = 0.10`) must NOT
+        trigger a phantom `-0.5` pedal-overlap penalty in `is_tensor=False` while evaluating
+        False in `is_tensor=True` and online `VehicleController`.
+        """
+        _, obs_np = make_aligned_reward_pair(speed_ms=6.0, throttle=0.4, brake=0.1)
+        obs_np["obs_throttle"] = np.float32(0.4)
+        obs_np["obs_brake"] = np.float32(0.1)
+        r_np, m_np = compile_reward(obs_np, default_reward_cfg, mode="obs", is_tensor=False)
+
+        obs_pt = {
+            k: (
+                torch.tensor(v, dtype=torch.float32).unsqueeze(0)
+                if k == "obs_presence"
+                else torch.tensor([float(v)], dtype=torch.float32)
+            )
+            for k, v in obs_np.items()
+        }
+        r_pt, _ = compile_reward(obs_pt, default_reward_cfg, mode="obs", is_tensor=True)
+
+        assert m_np["penalty_pedals"] == 0.0, (
+            f"float32(0.1) brake tap triggered phantom pedal-overlap penalty ({m_np['penalty_pedals']}) in NumPy mode"
+        )
+        assert r_np == pytest.approx(float(r_pt.item()), abs=1e-5)
