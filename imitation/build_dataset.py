@@ -12,7 +12,6 @@ from utils.seed_utils import seed_everything
 from config import general_config
 from utils.obs_wrapper import compute_spatial_distances
 from utils.reward_compiler import compile_reward
-seed_everything(bc_config.GLOBAL_SEED)
 
 ROOT = Path(__file__).resolve().parents[0]
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -98,8 +97,9 @@ def _safe_relpath(path, root):
         return str(resolved)
 
 
-def save_dataset_meta(stats, obs_keys, obs_shapes, total_kept, files, mode, norm_stats=None):
+def save_dataset_meta(stats, obs_keys, obs_shapes, total_kept, files, mode, norm_stats=None, out_path=None):
     """Save dataset metadata (.meta.json) next to the .npz file."""
+    target_path = Path(out_path) if out_path is not None else Path(BC_OUT_PATH)
     clean_stats = to_plain(stats)
     pipeline_config = {
         "mode": mode,
@@ -117,7 +117,7 @@ def save_dataset_meta(stats, obs_keys, obs_shapes, total_kept, files, mode, norm
 
     meta = {
         "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "dataset_path": _safe_relpath(BC_OUT_PATH, PROJECT_ROOT),
+        "dataset_path": _safe_relpath(target_path, PROJECT_ROOT),
         "source_files": [_safe_relpath(f, PROJECT_ROOT) for f in files],
         "total_samples": int(total_kept),
         "observation_keys": list(obs_keys),
@@ -129,7 +129,7 @@ def save_dataset_meta(stats, obs_keys, obs_shapes, total_kept, files, mode, norm
     if norm_stats is not None:
         meta["normalization_stats"] = norm_stats
 
-    meta_path = BC_OUT_PATH.with_suffix(".meta.json")
+    meta_path = target_path.with_suffix(".meta.json")
     with open(meta_path, "w") as f:
         json.dump(meta, f, indent=2)
     print(f"[META] saved → {meta_path}")
@@ -290,7 +290,7 @@ def wrap_lane_angle(d):
 def remap_presence_grid(out_obs, mapping=None, verify=True):
     """Remaps presence IDs across ALL time steps seamlessly."""
     if mapping is None:
-        mapping = {0: 0, 1: 1, 2: 2, 9: 3}
+        mapping = {0: 0, 1: 1, 2: 2, 3: 3, 9: 3}
 
     target_key = "next_obs_presence" if "next_obs_presence" in out_obs else "obs_presence"
     grid = out_obs[target_key]
@@ -472,7 +472,8 @@ def pass_1_compute_masks(files, stats, mode, rng):
 
 
 
-def pass_2_build_dataset(files, keep_masks, total_kept, obs_keys, obs_shapes):
+def pass_2_build_dataset(files, keep_masks, total_kept, obs_keys, obs_shapes, mode=None):
+    action_mode = mode if mode is not None else bc_config.ACTION_MODE
     out_obs = {}
     out_next_obs = {} # NEW: Track next observation states (s') for RL algorithms
 
@@ -487,7 +488,7 @@ def pass_2_build_dataset(files, keep_masks, total_kept, obs_keys, obs_shapes):
             out_next_obs[f"next_{k}"] = np.empty((total_kept, *obs_shapes[k]), dtype=np.float32) # Allocate s' scalar tracking
 
     # Ensure correct action dimensions based on the action space mode
-    if bc_config.ACTION_MODE == "discrete":
+    if action_mode == "discrete":
         out_actions = np.empty((total_kept, 2), dtype=np.int64)
     else:
         out_actions = np.empty((total_kept, 3), dtype=np.float32)
@@ -536,7 +537,7 @@ def pass_2_build_dataset(files, keep_masks, total_kept, obs_keys, obs_shapes):
                 out_next_obs[f"next_{k}"][idx:idx+n] = d[k][scalar_next_src] # Copy next state scalars
 
         # 3. Actions
-        if bc_config.ACTION_MODE == "discrete":
+        if action_mode == "discrete":
             out_actions[idx:idx+n] = d["actions"][scalar_src]
         else:
             # Safely grab the continuous floats (checking both 'obs_' and 'target_' prefixes)
@@ -665,8 +666,15 @@ def compute_normalization_stats(out_obs):
             
     return norm_stats
 
-def run_pipeline(mode, visualize=False, extra_dirs=None, upweight=1):
+def run_pipeline(mode, visualize=False, extra_dirs=None, upweight=1, out_path=None):
     print(f"[{mode.upper()}] Starting dataset pipeline with Window Size {WINDOW_SIZE}...")
+    if out_path is not None:
+        bc_out_path = Path(out_path)
+    elif mode == "discrete":
+        bc_out_path = Path(bc_config.DISCRETE_DATASET_PATH)
+    else:
+        bc_out_path = Path(bc_config.CONTINUOUS_DATASET_PATH)
+    rl_out_path = Path(RL_OUT_PATH)
     rng = np.random.default_rng(RNG_SEED)
     stats = init_stats()
     # Base demos (required). Then AGGREGATE extra dirs (e.g. DAgger interventions) into the
@@ -697,7 +705,7 @@ def run_pipeline(mode, visualize=False, extra_dirs=None, upweight=1):
     assert total_kept_bc > 0, "No samples kept for BC! Check filtering/sampling rules."
     
     out_obs_bc, out_actions_bc, out_rewards_bc, _, _ = pass_2_build_dataset(
-        files, keep_masks_bc, total_kept_bc, obs_keys_bc, obs_shapes_bc
+        files, keep_masks_bc, total_kept_bc, obs_keys_bc, obs_shapes_bc, mode=mode
     )
     
     out_obs_bc = remap_presence_grid(out_obs_bc, verify=False)
@@ -729,7 +737,7 @@ def run_pipeline(mode, visualize=False, extra_dirs=None, upweight=1):
     keep_masks_rl, total_kept_rl, obs_keys_rl, obs_shapes_rl = pass_1_compute_masks(files, stats_rl, mode, rng)
     
     out_obs_rl, out_actions_rl, out_rewards_rl, out_next_rl, out_dones_rl = pass_2_build_dataset(
-        files, keep_masks_rl, total_kept_rl, obs_keys_rl, obs_shapes_rl
+        files, keep_masks_rl, total_kept_rl, obs_keys_rl, obs_shapes_rl, mode=mode
     )
     
     out_obs_rl = remap_presence_grid(out_obs_rl, verify=False)
@@ -777,9 +785,13 @@ def run_pipeline(mode, visualize=False, extra_dirs=None, upweight=1):
 
     final_obs_bc = {k: v for k, v in out_obs_bc.items() if not k.startswith("info_")}
     save_dict_bc = {**final_obs_bc, "actions": out_actions_bc, "rewards": out_rewards_bc}
-    np.savez_compressed(BC_OUT_PATH, **save_dict_bc)
-    print(f"\n[BC DATASET] ✅ Saved Supervised Targets to: {BC_OUT_PATH.resolve()}")
-    save_dataset_meta(stats, obs_keys_bc, obs_shapes_bc, total_kept_bc, files, mode=mode, norm_stats=norm_stats)
+    bc_out_path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(bc_out_path, **save_dict_bc)
+    print(f"\n[BC DATASET] ✅ Saved Supervised Targets to: {bc_out_path.resolve()}")
+    save_dataset_meta(
+        stats, obs_keys_bc, obs_shapes_bc, total_kept_bc, files,
+        mode=mode, norm_stats=norm_stats, out_path=bc_out_path,
+    )
 
     # --- Save Pass B: RL Buffer Preloading Dataset ---
     # Strip any internal logging maps out to isolate pure numpy matrices
@@ -794,16 +806,17 @@ def run_pipeline(mode, visualize=False, extra_dirs=None, upweight=1):
         "rewards": out_rewards_rl, 
         "dones": out_dones_rl
     }
-    np.savez_compressed(RL_OUT_PATH, **save_dict_rl)
-    print(f"[RL DATASET] ✅ Saved Complete Sequence Transitions to: {RL_OUT_PATH.resolve()}")
+    rl_out_path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(rl_out_path, **save_dict_rl)
+    print(f"[RL DATASET] ✅ Saved Complete Sequence Transitions to: {rl_out_path.resolve()}")
     
 
     # NEW: Clone the metadata to the RL output path so the buffer loader finds it
-    rl_meta_path = RL_OUT_PATH.with_suffix(".meta.json")
+    rl_meta_path = rl_out_path.with_suffix(".meta.json")
     with open(rl_meta_path, "w") as f:
         meta = {
             "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-            "dataset_path": _safe_relpath(RL_OUT_PATH, PROJECT_ROOT),
+            "dataset_path": _safe_relpath(rl_out_path, PROJECT_ROOT),
             "source_files": [_safe_relpath(f, PROJECT_ROOT) for f in files],
             "total_samples": int(total_kept_rl),
             "observation_keys": list(obs_keys_rl),
@@ -864,6 +877,7 @@ def visualize_continuous(out_obs):
 
 
 if __name__ == "__main__":
+    seed_everything(bc_config.GLOBAL_SEED)
     parser = argparse.ArgumentParser()
     parser.add_argument("--out-path", type=str, default=None)
     parser.add_argument("--visualize", action="store_true")
@@ -877,5 +891,10 @@ if __name__ == "__main__":
     if args.out_path:
         BC_OUT_PATH = Path(args.out_path)
 
-    run_pipeline(mode=args.action_mode, visualize=args.visualize or bc_config.BUILD_VISUALIZE,
-                 extra_dirs=args.extra_dirs, upweight=args.upweight)
+    run_pipeline(
+        mode=args.action_mode,
+        visualize=args.visualize or bc_config.BUILD_VISUALIZE,
+        extra_dirs=args.extra_dirs,
+        upweight=args.upweight,
+        out_path=args.out_path,
+    )

@@ -569,6 +569,31 @@ class TestBuildDatasetPipeline:
         bd.run_pipeline(mode="discrete", visualize=False)
 
         assert bc_out.exists(), "run_pipeline(mode='discrete') did not write to DISCRETE_DATASET_PATH"
+        meta_out = bc_out.with_suffix(".meta.json")
+        assert meta_out.exists(), "run_pipeline(mode='discrete') did not write companion .meta.json next to bc_out"
+        assert json.loads(meta_out.read_text(encoding="utf-8"))["pipeline_config"]["mode"] == "discrete"
         with np.load(bc_out) as out:
             assert out["actions"].ndim == 2 and out["actions"].shape[1] == 2
             assert np.issubdtype(out["actions"].dtype, np.integer)
+
+    def test_importing_build_dataset_does_not_reset_global_rng(self):
+        """Importing/reloading build_dataset must not silently reseed Python/NumPy/Torch RNGs."""
+        import importlib
+        from imitation import build_dataset as bd
+
+        random.seed(98765)
+        np.random.seed(98765)
+        torch.manual_seed(98765)
+        py_st = random.getstate()
+        np_st = np.random.get_state()
+        th_st = torch.get_rng_state()
+
+        expected = (random.random(), float(np.random.rand()), float(torch.rand(1).item()))
+
+        random.setstate(py_st)
+        np.random.set_state(np_st)
+        torch.set_rng_state(th_st)
+        importlib.reload(bd)
+
+        actual = (random.random(), float(np.random.rand()), float(torch.rand(1).item()))
+        assert actual == expected, f"Reloading build_dataset mutated global RNG state: {actual} != {expected}"

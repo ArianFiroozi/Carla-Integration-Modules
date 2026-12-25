@@ -29,10 +29,9 @@ Do **not** fix these during offline bug-fix cycles — both shift observation ge
 
 ## 3. Open Bug Groups
 
-Run `C:\carla\.venv\Scripts\pytest.exe -m "not carla" -q` for live pass/fail counts. See `git log --oneline` for completed fixes (SAC/AWAC/IQL core, BC policy heads/CLI, `VehicleController`, `LaneAngle`, `PedstrianSpawner`, and `CarlaEnv` are cleared).
+Run `C:\carla\.venv\Scripts\pytest.exe -m "not carla" -q` for live pass/fail counts. See `git log --oneline` for completed fixes (SAC/AWAC/IQL core, BC policy heads/CLI, `VehicleController`, `LaneAngle`, `PedstrianSpawner`, `CarlaEnv`, trainer/evaluator recovery handling, `obs_wrapper`, `BCDataset`, and `build_dataset` are cleared).
 
 - [ ] **Reward compiler `mode="obs"` parity + buffer rebuild** (`utils/reward_compiler.py`, `tests/test_reward_compiler.py`): reversing/lateral-slip forward progress, backward-velocity rolling penalty, and `float32(0.1)` brake-tap overlap parity (then rebuild `dataset_rl_buffer.npz` via `scripts/rebuild_buffer.bat` with approval).
-- [ ] **Dataset builder (`imitation/build_dataset.py`)** (`tests/test_obs_and_action_parity.py`): `remap_presence_grid` preserving ego `3`, `--action-mode discrete` overriding continuous `bc_config`, and avoiding import-time `seed_everything()`.
 - [ ] **Imitation & DAgger controllers/evaluators** (`offline_rl/controllers/imitation_controller.py`, `imitation/train_interactive_dagger.py`, `utils/eval_recorder.py`, `tests/test_offline_rl_and_dagger.py`, `tests/test_evaluators_and_recorders.py`): Gaussian/custom-arch `config.json` loading (`ImitationController`, `BCAnchorEvaluator`), non-mutating ego IDs, `"dones"` key, and post-intervention crash reset/control timing in `EnsembleDAgger`.
 - [ ] **Manual demo recorder** (`imitation/record_demos.py`): force `no_rendering=False` + `env.close()` in manual `record_demos` (and forward `--demo-dir`/`--base-name` cleanly).
 
