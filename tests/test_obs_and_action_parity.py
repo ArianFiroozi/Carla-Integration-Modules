@@ -149,6 +149,15 @@ class TestTrainEvalObservationParity:
             "map_action_for_env remapped speed=3 even though REMOVE_REVERSE=False"
         )
 
+        wrapper_keep_no_turn = CarlaObsWrapper(
+            norm_stats=sample_norm_stats,
+            device="cpu",
+            cfg=make_bc_cfg(SIMPLIFY_ACTIONS=True, REMOVE_REVERSE=True, REMOVE_NO_TURN=False),
+        )
+        assert wrapper_keep_no_turn.map_action_for_env((3, 2)) == [4, 2], (
+            "map_action_for_env remapped turn=2 even though REMOVE_NO_TURN=False"
+        )
+
         wrapper_unsimplified = CarlaObsWrapper(
             norm_stats=sample_norm_stats, device="cpu", cfg=make_bc_cfg(SIMPLIFY_ACTIONS=False)
         )
@@ -242,6 +251,17 @@ class TestTrainEvalObservationParity:
         )
         grid = hist.get_grid()
         assert grid[2, 12, 5] == 1.0, "ObsHistory ego channel missed raw ego ID 9"
+
+        hist_raw = ObsHistory(window_size=1, one_hot=False, norm_stats=sample_norm_stats, cfg=cfg)
+        hist_raw.update(
+            {
+                "presence": make_presence_grid(ego_val=9, npcs=[(14, 5)], wall_cols=(0,)),
+                "speed_x": np.zeros((25, 11), dtype=np.float32),
+                "speed_y": np.zeros((25, 11), dtype=np.float32),
+            }
+        )
+        grid_raw = hist_raw.get_grid()
+        assert grid_raw[0, 12, 5] == 3.0 and grid_raw[0, 14, 5] == 1.0 and grid_raw[0, 12, 0] == 2.0
 
 
 @pytest.mark.unit

@@ -35,10 +35,10 @@ def _normalize_value(v, key, norm_stats, cfg=None):
                 return (v - mean) / std
         return np.zeros_like(v)
 
-    elif cfg.SCALING_METHOD == "fixed" and "speed" in key:
-        return v / cfg.MAX_SPEED
+    elif cfg.SCALING_METHOD == "fixed":
+        return v / cfg.MAX_SPEED if "speed" in key else v
 
-    return v if "speed" in key else np.zeros_like(v)
+    return v
 
 
 def wrap_angle_pi(angle):
@@ -133,10 +133,10 @@ class ObsHistory:
             if self.one_hot:
                 mask_v = (p == 1).astype(np.float32)
                 mask_w = (p == 2).astype(np.float32)
-                mask_e = (p == 3).astype(np.float32)
+                mask_e = ((p == 3) | (p == 9)).astype(np.float32)
                 frame_stack = np.stack([mask_v, mask_w, mask_e, sx, sy], axis=0)
             else:
-                p_norm = p.astype(np.float32)
+                p_norm = np.where(p == 9, 3, p).astype(np.float32)
                 frame_stack = np.stack([p_norm, sx, sy], axis=0)
 
             frames.append(frame_stack)
@@ -174,28 +174,35 @@ class CarlaObsWrapper:
         self.history.reset()
 
     def preprocess(self, obs):
-        # fix presence grid shape
-        presence = np.array(obs["presence"])
+        # Copy and normalize presence grid shape without mutating the caller's obs dict/array
+        raw_presence = obs["presence"]
+        if torch.is_tensor(raw_presence):
+            presence = raw_presence.detach().cpu().numpy().copy()
+        else:
+            presence = np.array(raw_presence, copy=True)
         if presence.ndim == 1:
             presence = presence.reshape(25, 11)
         elif presence.ndim == 3:
             presence = presence.squeeze()
 
-        # fix ego encoding
+        # Remap ego ID 9 -> 3 on our local copy only
         presence[presence == 9] = 3
-        obs["presence"] = presence
 
         # spatial features
         dist_front, dist_back, dist_left, dist_right = 10.0, 10.0, 5.0, 5.0
         if getattr(self.cfg, "USE_SPATIAL_FEATURES", False):
-            dists = compute_spatial_distances(obs["presence"])
+            dists = compute_spatial_distances(presence)
             dist_front = _normalize_value(dists[0], "obs_dist_front", self.norm_stats, cfg=self.cfg)
             dist_back  = _normalize_value(dists[1], "obs_dist_back", self.norm_stats, cfg=self.cfg)
             dist_left  = _normalize_value(dists[2], "obs_dist_left", self.norm_stats, cfg=self.cfg)
             dist_right = _normalize_value(dists[3], "obs_dist_right", self.norm_stats, cfg=self.cfg)
 
-        # update history
-        self.history.update(obs)
+        # update history using the local remapped presence
+        self.history.update({
+            "presence": presence,
+            "speed_x": obs.get("speed_x", np.zeros_like(presence)),
+            "speed_y": obs.get("speed_y", np.zeros_like(presence)),
+        })
         grid = self.history.get_grid()
 
         # scalars
@@ -228,6 +235,10 @@ class CarlaObsWrapper:
         """Maps discrete action indices to environment action format."""
         speed, turn = action
         if getattr(self.cfg, "SIMPLIFY_ACTIONS", SIMPLIFIED_ACTION_SPACE):
-            if speed == 3: speed = 4
-            if turn == 2:  turn = 3
+            if getattr(self.cfg, "REMOVE_REVERSE", getattr(bc_config, "REMOVE_REVERSE", True)):
+                if speed == 3:
+                    speed = 4
+            if getattr(self.cfg, "REMOVE_NO_TURN", getattr(bc_config, "REMOVE_NO_TURN", True)):
+                if turn == 2:
+                    turn = 3
         return [speed, turn]

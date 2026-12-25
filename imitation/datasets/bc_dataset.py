@@ -82,14 +82,6 @@ class BaseDataset(Dataset):
                 self.scalars[:, i] = self._normalize(self.scalars[:, i], key)
 
         self.scalar_keys_in_order = scalar_keys_in_order
-
-        if not self.one_hot_presence:
-            maxv = float(np.max(self.presence))
-            if maxv > 0:
-                self.presence = self.presence.astype(np.float32) / maxv
-            else:
-                self.presence = self.presence.astype(np.float32)
-
         self.data = data
 
     def __len__(self):
@@ -114,11 +106,11 @@ class BaseDataset(Dataset):
                     return (v - mean) / std
             return np.zeros_like(v) # Fallback if stats are missing
             
-        elif self.cfg.SCALING_METHOD == "fixed" and "speed" in key:
-            return v / self.cfg.MAX_SPEED
+        elif self.cfg.SCALING_METHOD == "fixed":
+            return v / self.cfg.MAX_SPEED if "speed" in key else v
 
-        # Default: return unnormalized value or zero for scalars in 'fixed' mode
-        return v if "speed" in key else np.zeros_like(v)
+        # Default: leave values unnormalized
+        return v
         
     def _get_processed_grid(self, idx):
         pres = torch.from_numpy(self.presence[idx]).long()
@@ -131,13 +123,13 @@ class BaseDataset(Dataset):
         vy = torch.from_numpy(vy_np).float()
 
         if self.one_hot_presence:
-            # Note: build_dataset remaps ego from 9 to 3. This is correct.
+            # Recognize both remapped ego ID 3 and raw CARLA ego ID 9.
             mask_v = (pres == 1).float()
             mask_w = (pres == 2).float()
-            mask_e = (pres == 3).float()
+            mask_e = ((pres == 3) | (pres == 9)).float()
             stacked = torch.stack([mask_v, mask_w, mask_e, vx, vy], dim=1)
         else:
-            presence_norm = pres.float()
+            presence_norm = torch.where(pres == 9, torch.full_like(pres, 3), pres).float()
             stacked = torch.stack([presence_norm, vx, vy], dim=1)
 
         W, C, H, Wd = stacked.shape
