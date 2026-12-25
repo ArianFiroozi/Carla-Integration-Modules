@@ -162,6 +162,11 @@ def run_episode(
     for t in range(max_steps):
         env_action, action_log, action_std = predict_action(policy, obs, wrapper)
         obs, _, terminated, truncated, info = env.step(env_action)
+        if isinstance(info, dict) and info.get("tick_failed_recovery"):
+            print(f"[WARN] Episode {episode_idx} step {t + 1}: CARLA tick_failed_recovery — ending episode cleanly.")
+            truncated_flag = True
+            last_info = info
+            break
 
         reward, reward_metrics = compile_reward(info, general_config, is_tensor=False)
         rewards.append(float(reward))

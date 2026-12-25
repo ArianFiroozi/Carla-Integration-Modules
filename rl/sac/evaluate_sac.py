@@ -199,6 +199,12 @@ def run_eval_episode(
         internals = extract_sac_internals(agent, grid_t, scalars_t, raw_action, bc_anchor=bc_anchor)
 
         obs, raw_reward, terminated, truncated, info = env.step(raw_action)
+        if isinstance(info, dict) and info.get("tick_failed_recovery"):
+            print(f"[WARN] Episode {episode_idx} step {t + 1}: CARLA tick_failed_recovery — ending episode cleanly.")
+            truncated_flag = True
+            last_info = info
+            break
+
         reward, reward_metrics = compile_reward(info, general_config, is_tensor=False)
         rewards.append(float(reward))
         cumulative_return += float(reward)
@@ -575,6 +581,24 @@ def main(argv=None, env_factory=None):
                 compare_agent.load(compare_model_path)
                 compare_agent.actor.eval()
 
+                # Resolve comparison model's own BC parent norm_stats so it does not silently
+                # inherit the primary model's normalization wrapper.
+                compare_config_path = (
+                    compare_model_path.parents[1] / "config.json"
+                    if len(compare_model_path.parents) > 1
+                    else None
+                )
+                compare_bc_ckpt = resolve_bc_checkpoint_for_exp(compare_config_path)
+                compare_norm_stats = load_norm_stats_from_bc_checkpoint(compare_bc_ckpt)
+                if not compare_norm_stats:
+                    print("[WARN] No normalization stats found for comparison model; falling back to primary norm_stats.")
+                    compare_norm_stats = norm_stats
+                compare_wrapper = CarlaObsWrapper(
+                    norm_stats=compare_norm_stats,
+                    device=device,
+                    action_mode="continuous",
+                )
+
                 compare_returns = []
                 compare_lengths = []
 
@@ -585,7 +609,7 @@ def main(argv=None, env_factory=None):
                     result_cmp = run_eval_episode(
                         env=env,
                         agent=compare_agent,
-                        wrapper=wrapper,
+                        wrapper=compare_wrapper,
                         max_steps=args.max_steps,
                         record_video=False,           # no video for comparison
                         video_path=None,

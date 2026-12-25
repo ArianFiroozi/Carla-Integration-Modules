@@ -239,6 +239,15 @@ class TestEvaluateSacAndImitationContracts:
             env=env, agent=agent, wrapper=wrapper, max_steps=5, record_video=False, update_spectator_flag=False
         )
         assert res["end_reason"] == "truncated"
+        assert res["length"] == 0 and res["return"] == 0.0
+
+        # Mid-episode recovery preserves prior valid steps and discards the recovery step
+        env_mid = _EvalFakeEnv(tick_fail_on_step=2)
+        res_mid = evaluate_sac.run_eval_episode(
+            env=env_mid, agent=agent, wrapper=wrapper, max_steps=5, record_video=False, update_spectator_flag=False
+        )
+        assert res_mid["end_reason"] == "truncated"
+        assert res_mid["length"] == 1
 
     def test_evaluate_imitation_run_episode_survives_tick_failed_recovery(self, monkeypatch):
         """
@@ -259,6 +268,15 @@ class TestEvaluateSacAndImitationContracts:
             env=env, policy=pol, wrapper=wrapper, max_steps=5, update_spectator_flag=False
         )
         assert res["end_reason"] == "truncated"
+        assert res["length"] == 0 and res["return"] == 0.0
+
+        # Mid-episode recovery preserves prior valid steps and discards the recovery step
+        env_mid = _EvalFakeEnv(tick_fail_on_step=2)
+        res_mid = evaluate_imitation.run_episode(
+            env=env_mid, policy=pol, wrapper=wrapper, max_steps=5, update_spectator_flag=False
+        )
+        assert res_mid["end_reason"] == "truncated"
+        assert res_mid["length"] == 1
 
     def test_evaluate_sac_compare_with_uses_comparison_models_own_norm_stats(self, tmp_path, monkeypatch):
         """
